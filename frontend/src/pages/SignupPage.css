@@ -1,0 +1,46 @@
+/* Two fields side by side (first/last name, DOB/gender). */
+.signup__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+/* Password requirements note + checklist, in a soft box under the password field. */
+.signup__password-note {
+  margin-top: -6px; /* sit snugly under the password box */
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.signup__rules-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.signup__rules {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+.signup__rules li {
+  transition: color var(--transition);
+}
+
+.signup__rules li.is-met {
+  color: var(--success);
+}
+
+/* Phones: one field per row. */
+@media (max-width: 520px) {
+  .signup__row,
+  .signup__rules {
+    grid-template-columns: 1fr;
+  }
+}

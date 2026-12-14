@@ -1,0 +1,25 @@
+.socials {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.socials a {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 1.1rem; /* icon size — the SVGs scale with font-size */
+  color: var(--text-muted);
+  background: var(--surface);
+  transition: transform var(--transition), color var(--transition),
+    border-color var(--transition);
+}
+
+.socials a:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  transform: translateY(-3px);
+}

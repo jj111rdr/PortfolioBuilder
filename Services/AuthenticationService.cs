@@ -13,26 +13,12 @@ using System.Text.RegularExpressions;
 
 namespace Portfolio_Builder.Services;
 
-public class AuthenticationService(AppDbContext context, IConfiguration configuration) : IAuthenticationService
+public class AuthenticationService(AppDbContext context, IConfiguration configuration, IHttpClientFactory httpClientFactory) : IAuthenticationService
 {
+    // ONE instance, shared by every method in this class.
+    private static readonly PasswordHasher<User> PasswordHasher = new();
     public async Task<CreateUserResultDto> CreateUserAsync(CreateUserDto createUserDto)
     {
-        // Both Username and Email are unique. Check each so we can tell the
-        // user exactly which one is taken. (Comparison is case-insensitive
-        // because of the default SQL Server collation.)
-        if (await context.Users.AnyAsync(u => u.Username == createUserDto.Username))
-        {
-            return CreateUserResultDto.Fail("This username is already taken.");
-        }
-
-        if (await context.Users.AnyAsync(u => u.Email == createUserDto.Email))
-        {
-            return CreateUserResultDto.Fail("This email is already registered.");
-        }
-        if(!IsValidDate(createUserDto.DateOfBirth.ToString("yyyy-MM-dd")))
-        {
-            return CreateUserResultDto.Fail("Invalid date of birth format. Please use YYYY-MM-DD.");
-        }
         if (createUserDto.DateOfBirth > DateOnly.FromDateTime(DateTime.UtcNow))
         {
             return CreateUserResultDto.Fail("Date of birth cannot be in the future.");
@@ -49,6 +35,18 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
         {
             return CreateUserResultDto.Fail("This is a very common password. Please choose a different password.");
         }
+        // Both Username and Email are unique. Check each so we can tell the
+        // user exactly which one is taken. (Comparison is case-insensitive
+        // because of the default SQL Server collation.)
+        if (await context.Users.AnyAsync(u => u.Username == createUserDto.Username))
+        {
+            return CreateUserResultDto.Fail("This username is already taken.");
+        }
+
+        if (await context.Users.AnyAsync(u => u.Email == createUserDto.Email))
+        {
+            return CreateUserResultDto.Fail("This email is already registered.");
+        }
         var newUser = new User
         {
             FirstName = createUserDto.FirstName,
@@ -61,7 +59,7 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
             CreatedAt = DateTime.UtcNow
         };
 
-        newUser.PasswordHash = new PasswordHasher<User>().HashPassword(newUser, createUserDto.Password);
+        newUser.PasswordHash = PasswordHasher.HashPassword(newUser, createUserDto.Password);
 
         context.Users.Add(newUser);
         await context.SaveChangesAsync();
@@ -75,17 +73,17 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
         {
             return null;
         }
-        if(new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, loginUserDto.Password) == PasswordVerificationResult.Failed)
+        if(PasswordHasher.VerifyHashedPassword(user, user.PasswordHash, loginUserDto.Password) == PasswordVerificationResult.Failed)
         {
             return null;
         }
         var token = CreateToken(user);
         var refreshToken = await GenerateAndSaveRefreshToken(user);
-        TokenResponseDto tokenResponse = await Task.FromResult(new TokenResponseDto 
+        TokenResponseDto tokenResponse = new TokenResponseDto 
         { 
             AccessToken = token, 
             RefreshToken = refreshToken 
-        });
+        };
         return tokenResponse;
     }
     string CreateToken(User user)
@@ -130,7 +128,7 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
         }
     }
 
-    public async Task<TokenResponseDto?> ValidateRefreshTokenAsync(RefreshTokenRequestDto refreshTokenRequestDto)
+    public async Task<TokenResponseDto?> ValidateAndRegenerateRefreshTokenAsync(RefreshTokenRequestDto refreshTokenRequestDto)
     {
         var user = await context.Users.FindAsync(refreshTokenRequestDto.UserId);
         if (user is null || user.RefreshToken != refreshTokenRequestDto.RefreshToken || user.RefreshTokenExpireTime < DateTime.UtcNow)
@@ -145,16 +143,6 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
             RefreshToken = newRefreshToken
         };
     }
-    private static bool IsValidDate(string date)
-    {
-        return DateTime.TryParseExact(
-            date,
-            "yyyy-MM-dd",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out _
-        );
-    }
     private static bool IsValidPassword(string password)
     {
         return !string.IsNullOrEmpty(password)
@@ -166,39 +154,42 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
     }
     private async Task<bool> IsPasswordCompromisedAsync(string password)
     {
-        using var sha1 = SHA1.Create();
-
-        byte[] hashBytes = sha1.ComputeHash(
-            Encoding.UTF8.GetBytes(password)
-        );
-
-        string hash = Convert.ToHexString(hashBytes);
-
-        string prefix = hash[..5];
-        string suffix = hash[5..];
-
-        using var client = new HttpClient();
-
-        client.DefaultRequestHeaders.Add(
-            "Add-Padding",
-            "true"
-        );
-
-        string response = await client.GetStringAsync(
-            $"https://api.pwnedpasswords.com/range/{prefix}"
-        );
-
-        foreach (string line in response.Split('\n'))
+        try
         {
-            var parts = line.Trim().Split(':');
+            using var sha1 = SHA1.Create();
 
-            if (parts.Length == 2 &&
-                parts[0].Equals(suffix, StringComparison.OrdinalIgnoreCase))
+            byte[] hashBytes = sha1.ComputeHash(
+                Encoding.UTF8.GetBytes(password)
+            );
+
+            string hash = Convert.ToHexString(hashBytes);
+
+            string prefix = hash[..5];
+            string suffix = hash[5..];
+
+            var client = httpClientFactory.CreateClient();
+
+            client.DefaultRequestHeaders.Add( "Add-Padding","true");
+
+            string response = await client.GetStringAsync($"https://api.pwnedpasswords.com/range/{prefix}");
+
+            foreach (string line in response.Split('\n'))
             {
-                return true;
-            }
-        }
+                var parts = line.Trim().Split(':');
 
-        return false;
+                if (parts.Length == 2 &&
+                    parts[0].Equals(suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch
+        {
+            // If the API call fails, we assume the password is not compromised.
+            return false;
+        }
     }
 }

@@ -1,0 +1,36 @@
+.achievements {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.achievement-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  transition: border-color var(--transition), transform var(--transition);
+}
+
+.achievement-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-4px);
+}
+
+.achievement-card__icon {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.achievement-card h3 {
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+
+.achievement-card p {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}

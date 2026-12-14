@@ -1,0 +1,18 @@
+// Root component: maps each URL to a page.
+// <Routes> looks at the current URL and renders the matching <Route>'s element —
+// like a switch statement on the address bar. No page reload happens when you
+// move between them; React just swaps which page component is shown.
+import { Routes, Route } from "react-router";
+import HomePage from "./pages/HomePage";
+import LoginPage from "./pages/LoginPage";
+import SignupPage from "./pages/SignupPage";
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+    </Routes>
+  );
+}

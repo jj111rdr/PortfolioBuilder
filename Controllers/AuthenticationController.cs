@@ -36,7 +36,7 @@ public class AuthenticationController(IAuthenticationService authenticationServi
     [HttpPost("refresh-token")]
     public async Task<ActionResult<TokenResponseDto>> RefreshToken(RefreshTokenRequestDto request)
     {
-        var token = await authenticationService.ValidateRefreshTokenAsync(request);
+        var token = await authenticationService.ValidateAndRegenerateRefreshTokenAsync(request);
         if (token is null || token.AccessToken is null || token.RefreshToken is null)
         {
             return BadRequest("Invalid refresh token.");

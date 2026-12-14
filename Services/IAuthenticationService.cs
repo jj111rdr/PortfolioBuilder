@@ -6,6 +6,6 @@ public interface IAuthenticationService
 {
     Task<CreateUserResultDto> CreateUserAsync(CreateUserDto createUserDto);
     Task<TokenResponseDto?> AuthenticateAndLoginUserAsync(LoginUserDto loginUserDto);
-    Task<TokenResponseDto?> ValidateRefreshTokenAsync(RefreshTokenRequestDto refreshTokenRequestDto);
+    Task<TokenResponseDto?> ValidateAndRegenerateRefreshTokenAsync(RefreshTokenRequestDto refreshTokenRequestDto);
 }
     

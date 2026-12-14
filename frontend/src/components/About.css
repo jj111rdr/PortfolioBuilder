@@ -1,0 +1,9 @@
+.about__text {
+  max-width: 760px;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+}
+
+.about__text p + p {
+  margin-top: 18px;
+}

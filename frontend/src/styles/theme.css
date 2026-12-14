@@ -1,0 +1,39 @@
+/* ============================================================
+   THEME TOKENS — the single source of truth for the look.
+   Change a color or font HERE and it updates everywhere.
+   Current theme: "Dark Modern" (deep navy + teal accent).
+   ============================================================ */
+
+:root {
+  /* ---- Colors ---- */
+  --bg:          #0b0f19;   /* page background */
+  --bg-soft:     #0f1524;   /* alternating section background */
+  --surface:     #131b2e;   /* cards */
+  --surface-2:   #1a2439;   /* hover / raised cards */
+  --border:      #233047;   /* hairlines, card borders */
+
+  --text:        #e6edf7;   /* main text */
+  --text-muted:  #94a3b8;   /* secondary text */
+  --text-faint:  #64748b;   /* captions, meta */
+
+  --accent:      #64ffda;   /* primary accent (teal) */
+  --accent-soft: rgba(100, 255, 218, 0.1);  /* tinted backgrounds */
+  --accent-2:    #38bdf8;   /* secondary accent (sky) */
+
+  --danger:      #f87171;   /* form errors */
+  --danger-soft: rgba(248, 113, 113, 0.1);
+  --success:     #4ade80;   /* confirmations, met requirements */
+
+  /* ---- Typography ---- */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  /* ---- Layout ---- */
+  --max-width: 1040px;
+  --radius:    12px;
+  --radius-lg: 18px;
+
+  /* ---- Effects ---- */
+  --shadow: 0 10px 30px -15px rgba(2, 8, 23, 0.7);
+  --transition: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}

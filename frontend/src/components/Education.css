@@ -1,0 +1,46 @@
+.education {
+  display: grid;
+  gap: 18px;
+}
+
+.edu-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 26px;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.edu-card__main h3 {
+  font-size: 1.1rem;
+}
+
+.edu-card__degree {
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.edu-card__result {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  margin-top: 8px;
+}
+
+.edu-card__meta {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .edu-card {
+    flex-direction: column;
+  }
+  .edu-card__meta {
+    text-align: left;
+  }
+}

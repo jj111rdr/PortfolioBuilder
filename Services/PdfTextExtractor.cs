@@ -1,0 +1,28 @@
+using System.Text;
+using UglyToad.PdfPig;                 // namespace is UglyToad.PdfPig (package id: PdfPig)
+using UglyToad.PdfPig.Content;
+
+namespace Portfolio_Builder.Services;
+
+// Extracts text from a PDF using PdfPig (pure-managed, no native deps).
+// Stateless -> safe to register as a singleton.
+public class PdfTextExtractor : IPdfTextExtractor
+{
+    public string ExtractText(Stream pdfStream)
+    {
+        var sb = new StringBuilder();
+
+        // PdfDocument.Open reads the whole stream; it does not keep it open.
+        using var document = PdfDocument.Open(pdfStream);
+
+        foreach (Page page in document.GetPages())
+        {
+            // page.Text is the raw extracted text for the page. We add a blank
+            // line between pages so the LLM sees clear page boundaries.
+            sb.AppendLine(page.Text);
+            sb.AppendLine();
+        }
+
+        return sb.ToString().Trim();
+    }
+}
