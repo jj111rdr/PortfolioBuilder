@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
 import { loginUser } from "../api/authApi";
+import { saveAuthSession } from "../utils/authStorage";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -34,9 +35,13 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       // `await` pauses here until the server answers (like C#'s await).
-      await loginUser({ username: username.trim(), password });
-      // TODO: keep the returned tokens and go to the dashboard once it exists.
-      navigate("/");
+      const tokens = await loginUser({ username: username.trim(), password });
+      saveAuthSession({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        username: username.trim(),
+      });
+      navigate("/build");
     } catch (err) {
       setError(err.message);
     } finally {
