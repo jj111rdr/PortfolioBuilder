@@ -1,14 +1,20 @@
+import SocialLinks from "../common/SocialLinks";
+import { buildContactLinks, toSafeWebUrl } from "../../utils/contactLinks";
 import "./PortfolioView.css";
 
 function joinDates(startDate, endDate) {
   return [startDate, endDate].filter(Boolean).join(" — ");
 }
 
+function hasItems(list) {
+  return Array.isArray(list) && list.length > 0;
+}
+
 function ExperienceList({ items }) {
   if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <section className="portfolio-view__section">
+    <section id="experience" className="portfolio-view__section">
       <h2>Experience</h2>
       <div className="portfolio-view__timeline">
         {items.map((item, index) => {
@@ -49,12 +55,13 @@ function ProjectsList({ items }) {
   if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <section className="portfolio-view__section">
+    <section id="projects" className="portfolio-view__section">
       <h2>Projects</h2>
       <div className="portfolio-view__grid">
         {items.map((item, index) => {
           const technologies = item.tech || item.technologies || [];
-          const link = item.link || item.url;
+          // The URL came from an uploaded CV, so only allow safe http(s) links.
+          const link = toSafeWebUrl(item.link || item.url);
 
           return (
             <article key={`${item.name}-${index}`}>
@@ -84,7 +91,7 @@ function SkillsList({ items }) {
   if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <section className="portfolio-view__section">
+    <section id="skills" className="portfolio-view__section">
       <h2>Skills</h2>
       <div className="portfolio-view__grid">
         {items.map((item, index) => (
@@ -108,7 +115,7 @@ function EducationList({ items }) {
   if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <section className="portfolio-view__section">
+    <section id="education" className="portfolio-view__section">
       <h2>Education</h2>
       <div className="portfolio-view__timeline">
         {items.map((item, index) => {
@@ -136,7 +143,7 @@ function AchievementsList({ items }) {
   if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <section className="portfolio-view__section">
+    <section id="achievements" className="portfolio-view__section">
       <h2>Achievements</h2>
       <ul className="portfolio-view__achievements">
         {items.map((item, index) => (
@@ -167,13 +174,49 @@ export default function PortfolioView({ portfolio }) {
     );
   }
 
+  // Portfolios generated before `contact` existed simply have none — that's fine,
+  // buildContactLinks returns [] and the icon row is hidden.
+  const contact = content.contact ?? {};
+  const contactLinks = buildContactLinks(contact);
+  const emailLink = contactLinks.find((link) => link.key === "email");
+
+  // "View my work" jumps to Projects; if the CV had none, to Experience instead.
+  const workSectionId = hasItems(content.projects)
+    ? "projects"
+    : hasItems(content.experience)
+      ? "experience"
+      : null;
+
   return (
     <article className="portfolio-view">
+      {/* Same layout as Junaid's own Hero, so every portfolio feels consistent. */}
       <header className="portfolio-view__hero">
-        <p>Portfolio of</p>
-        <h1>{portfolio.fullName || portfolio.username}</h1>
+        <p className="portfolio-view__greeting">Hi, my name is</p>
+        <h1>{portfolio.fullName || portfolio.username}.</h1>
         {portfolio.headline && <h2>{portfolio.headline}</h2>}
         {content.bio && <p className="portfolio-view__bio">{content.bio}</p>}
+
+        {contact.location && (
+          <p className="portfolio-view__location">📍 {contact.location}</p>
+        )}
+
+        {(workSectionId || emailLink) && (
+          <div className="portfolio-view__cta">
+            {/* A plain <a href="#id"> scrolls to the element with that id on this page. */}
+            {workSectionId && (
+              <a href={`#${workSectionId}`} className="btn btn--primary">
+                View my work
+              </a>
+            )}
+            {emailLink && (
+              <a href={emailLink.href} className="btn btn--ghost">
+                Get in touch
+              </a>
+            )}
+          </div>
+        )}
+
+        <SocialLinks links={contactLinks} className="portfolio-view__socials" />
       </header>
 
       <ExperienceList items={content.experience} />

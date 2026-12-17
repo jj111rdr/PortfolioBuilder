@@ -26,8 +26,10 @@ export const profile = {
   ],
 
   // ---- Contact & socials. Replace the TODO placeholders. ----
+  // Shown as clickable cards in the Contact section ("Get in touch").
   email: "junaidjavedfb24@gmail.com",
   phone: "+92 333 4155202",
+  whatsapp: "+92 333 4155202", // international format, so the wa.me link works
 
   socials: {
     linkedin: "https://www.linkedin.com/in/junaid-javed-jj111/", // from your CV — verify it's correct

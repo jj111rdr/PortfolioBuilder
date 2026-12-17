@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { profile } from "../data/profile";
+import ThemeToggle from "./common/ThemeToggle";
 import "./Navbar.css";
 
 const NAV_ITEMS = [
@@ -49,6 +50,7 @@ export default function Navbar() {
           <Link to="/login" className="navbar__cta">
             Build your own portfolio
           </Link>
+          <ThemeToggle />
         </div>
       </nav>
     </header>

@@ -26,6 +26,8 @@ body {
   color: var(--text);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  /* Fade between light and dark instead of snapping. */
+  transition: background-color var(--transition), color var(--transition);
 }
 
 a {
@@ -57,4 +59,39 @@ img {
 ::selection {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* ---- Shared buttons ----
+   Global (not in Hero.css) because both portfolios' heroes use them:
+   Junaid's Hero and the generated PortfolioView. */
+.btn {
+  display: inline-block;
+  padding: 13px 26px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 0.95rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform var(--transition), background-color var(--transition),
+    border-color var(--transition);
+}
+
+.btn--primary {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.btn--primary:hover {
+  transform: translateY(-3px);
+  color: var(--bg);
+}
+
+.btn--ghost {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn--ghost:hover {
+  background: var(--accent-soft);
+  transform: translateY(-3px);
 }

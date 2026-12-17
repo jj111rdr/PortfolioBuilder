@@ -12,9 +12,16 @@
   padding: 18px 24px;
   color: var(--text-muted);
   font-size: 0.9rem;
+  align-items: center;
 }
 
-.public-page__bar a:last-child {
+.public-page__bar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.public-page__cta {
   color: var(--accent);
 }
 

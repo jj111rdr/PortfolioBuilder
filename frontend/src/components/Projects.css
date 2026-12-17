@@ -22,7 +22,7 @@
 }
 
 .project-card--featured {
-  border-color: rgba(100, 255, 218, 0.35);
+  border-color: var(--accent-border);
 }
 
 .project-card__top {

@@ -38,6 +38,13 @@
   letter-spacing: 1px;
 }
 
+/* Back link + theme toggle, side by side on the right of the bar. */
+.auth__bar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
 .auth__back {
   font-size: 0.9rem;
   color: var(--text-muted);
@@ -155,7 +162,7 @@
 .auth-alert--success {
   color: var(--success);
   border-color: var(--success);
-  background: rgba(74, 222, 128, 0.08);
+  background: var(--success-soft);
 }
 
 @media (max-width: 480px) {

@@ -5,19 +5,55 @@
   padding: 70px 24px 100px;
 }
 
+/* Hero — mirrors Junaid's Hero.css so generated portfolios look the same. */
 .portfolio-view__hero {
-  padding-bottom: 60px;
+  padding: 40px 0 80px;
+  position: relative;
 }
 
-.portfolio-view__hero > p:first-child {
+/* Soft accent glow behind the hero (same trick as Hero.css). */
+.portfolio-view__hero::before {
+  content: "";
+  position: absolute;
+  top: -40%;
+  right: 0;                 /* stays inside the page — no sideways scrollbar */
+  width: min(520px, 90vw);
+  height: min(520px, 90vw);
+  background: radial-gradient(circle, var(--accent-soft), transparent 70%);
+  filter: blur(40px);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.portfolio-view__greeting {
   color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-size: 0.95rem;
+  margin-bottom: 18px;
 }
 
 .portfolio-view__hero h1 {
   font-size: clamp(2.5rem, 8vw, 4.8rem);
-  margin-top: 10px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.portfolio-view__location {
+  margin-top: 18px;
+  color: var(--text-faint);
+  font-size: 0.9rem;
+}
+
+.portfolio-view__cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 36px;
+}
+
+.portfolio-view__socials {
+  margin-top: 40px;
+  flex-wrap: wrap;
 }
 
 .portfolio-view__hero h2 {

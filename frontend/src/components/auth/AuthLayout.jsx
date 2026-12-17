@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router";
 import { profile } from "../../data/profile";
+import ThemeToggle from "../common/ThemeToggle";
 import "./AuthLayout.css";
 
 export default function AuthLayout({ title, subtitle, footer, wide = false, children }) {
@@ -23,7 +24,10 @@ export default function AuthLayout({ title, subtitle, footer, wide = false, chil
         <Link to="/" className="auth__logo">
           {initials}<span className="accent">.</span>
         </Link>
-        <Link to="/" className="auth__back">← Back to portfolio</Link>
+        <div className="auth__bar-right">
+          <Link to="/" className="auth__back">← Back to portfolio</Link>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="auth__main">

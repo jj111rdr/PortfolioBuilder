@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import PortfolioView from "../components/portfolio/PortfolioView";
+import ThemeToggle from "../components/common/ThemeToggle";
 import { generatePortfolioFromCv } from "../api/portfolioApi";
 import {
   getAccessToken,
@@ -67,7 +68,10 @@ export default function BuildPortfolioPage() {
         <Link to="/" className="build-page__logo">
           PB<span className="accent">.</span>
         </Link>
-        <Link to="/" className="build-page__back">← Back to portfolio</Link>
+        <div className="build-page__bar-right">
+          <Link to="/" className="build-page__back">← Back to portfolio</Link>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main>

@@ -77,7 +77,17 @@ Icons: **react-icons** (`react-icons/fa6`, Font Awesome).
 
 ## Current theme
 
-Dark modern. Tokens in `src/styles/theme.css`:
+**Light + dark mode.** `src/styles/theme.css` defines the dark tokens in `:root` and overrides
+only the colors in `:root[data-theme="light"]`. `<ThemeToggle />` (`components/common/`) flips the
+`data-theme` attribute on `<html>` via `utils/theme.js` (saved in localStorage). An inline script
+in `index.html` applies the saved theme (or the OS preference) before first paint — no flash.
+**Never hardcode colors in component CSS** — use a token, or light mode breaks.
+
+Generated portfolios: the AI returns a `contact` object (email, phone, whatsapp, location,
+linkedin, github, website, facebook, instagram, twitter). `utils/contactLinks.js` turns it into
+**sanitized** hrefs (http/https only — CV data is untrusted) for `<SocialLinks links={...} />`.
+
+Dark tokens:
 `--bg #0b0f19`, `--surface #131b2e`, `--accent #64ffda` (teal), `--accent-2 #38bdf8` (sky),
 text `--text #e6edf7` / `--text-muted #94a3b8`. Fonts: Inter (body), JetBrains Mono (accents/labels).
 

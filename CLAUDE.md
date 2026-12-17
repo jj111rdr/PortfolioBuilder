@@ -70,6 +70,13 @@ model is scaffolded from the DB — NOT code-first migrations).
     mode, temp 0.2, max 8000 tokens). `IPdfTextExtractor`/`PdfTextExtractor` use PdfPig.
   - **Normalize, don't reject:** missing/null fields are backfilled with `""`/`[]` so any CV
     format succeeds. (See the detailed status in [`BACKEND_STATUS.md`](BACKEND_STATUS.md).)
+  - **Experience bullets:** each job's points are an **array** (`"highlights": ["", ""]`), NOT a
+    single string — so the frontend renders them as separate bullet lines. Anti-merge prompt rules
+    enforce one array element per job (prevents the model stuffing two jobs into one object).
+  - **Model:** uses **`gpt-oss-120b`** (bumped from 20b — better at nested-array structure).
+- **CORS**, configured for the frontend: a `"DevCors"` policy in `Program.cs` allows the Vite dev
+  server (`http://localhost:5173`) to call the API. `app.UseCors()` runs before auth. Add production
+  origins here later.
 
 ### What's NEXT (backend) 🔜 — CURRENT FOCUS: Frontend (build-your-own flow)
 1. **Frontend** (React 19 + Vite, `/frontend`) — register → login → upload CV → view/edit the
@@ -81,7 +88,8 @@ model is scaffolded from the DB — NOT code-first migrations).
 3. **Image uploads** — profile picture + per-project screenshots (the shared upload mechanism below).
 
 ### AI/LLM decision (researched Dec 2026)
-- **Provider: Groq** (free tier, no card) running **`gpt-oss-20b`** — an **open-weight, Apache-2.0**
+- **Provider: Groq** (free tier, no card) running **`gpt-oss-120b`** (currently; `gpt-oss-20b` also
+  available) — an **open-weight, Apache-2.0**
   model. Chosen because: open-source model (hard requirement), free, extremely fast, and exposes an
   **OpenAI-compatible endpoint** (`https://api.groq.com/openai/v1`) so C# calls it with the official
   **OpenAI .NET SDK** — just point BaseUrl at Groq + use the Groq key.
@@ -147,7 +155,9 @@ JSON — ISJSON-checked), `UpdatedAt`. Deleting a user cascades to their portfol
   (`public class Foo(AppDbContext context) : IFoo`).
 - **DTOs cross the API boundary; entities stay internal.** Never return `User` directly.
 - **Roles are lowercase** everywhere (`user`, `admin`) — must match the DB CHECK constraint.
-- Secrets currently in `appsettings.json` (fine for learning; move to user-secrets/env later).
+- Secrets: the **Groq API key lives in `appsettings.Development.json` (gitignored)** — NOT
+  user-secrets (it silently failed to load here; don't revert). JWT key + connection string are
+  still in `appsettings.json` for now (fine for learning; move to env vars for production).
 
 ---
 
@@ -164,9 +174,13 @@ frontend** while Junaid focuses on the backend and gives design/content directio
 1. ✅ **Junaid's own portfolio page** — effectively complete (minor text tweaks pending). Single-page
    site (Hero, About, Experience, Projects, Skills, Education, Certifications, Contact, Footer).
    Content sourced from his CV. Text-only by design (see image-uploads decision above).
-2. 🔜 **"Build your own portfolio" flow** — register → login → (later) CV upload → generated
-   portfolio → edit/save. Will consume the backend auth APIs.
-3. 🔜 Wire frontend to backend APIs (auth first).
+2. 🚧 **"Build your own portfolio" flow** — IN PROGRESS and working:
+   - ✅ **Login / Signup pages** added, wired to the auth APIs.
+   - ✅ **CV upload page** → calls `POST /api/Portfolio/GenerateFromCv`.
+   - ✅ **`PortfolioView.jsx`** renders the generated portfolio (experience/projects/skills/
+     education/achievements). Already handles `highlights` as an array (→ separate bullet `<li>`s).
+   - 🔜 Still to polish: edit/save UI over the generated JSON, public route per `<username>`.
+3. ✅ Frontend talks to the backend (auth + CV generate working end-to-end; CORS configured).
 
 ### Still-open decisions
 - How auth tokens are stored client-side (in-memory vs httpOnly cookie).

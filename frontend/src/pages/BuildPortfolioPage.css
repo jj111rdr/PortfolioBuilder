@@ -18,6 +18,12 @@
   font-weight: 700;
 }
 
+.build-page__bar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
 .build-page__back {
   color: var(--text-muted);
   font-size: 0.9rem;

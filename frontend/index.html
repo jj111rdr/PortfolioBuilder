@@ -5,6 +5,17 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>frontend</title>
+    <!-- Apply the saved light/dark theme BEFORE the page draws, so it never
+         flashes the wrong colors. No saved choice? Follow the OS setting.
+         Key must match THEME_KEY in src/utils/theme.js. -->
+    <script>
+      try {
+        var saved = localStorage.getItem("portfolio-builder-theme");
+        var prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.dataset.theme =
+          saved === "light" || saved === "dark" ? saved : prefersLight ? "light" : "dark";
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

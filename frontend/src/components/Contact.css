@@ -25,11 +25,53 @@
   font-size: 1.05rem;
 }
 
-.contact__btn {
-  display: inline-block;
+/* WhatsApp + Email cards, side by side (they wrap onto two rows on phones). */
+.contact__channels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
   margin-top: 36px;
-  padding: 16px 32px;
-  font-size: 1rem;
+}
+
+.contact__channel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 22px;
+  min-width: 260px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+  transition: transform var(--transition), border-color var(--transition);
+}
+
+.contact__channel:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.contact__channel-icon {
+  font-size: 1.6rem;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.contact__channel-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.contact__channel-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.contact__channel-value {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .contact__socials {
