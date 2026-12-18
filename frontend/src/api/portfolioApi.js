@@ -1,41 +1,27 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL;
+// ============================================================
+//  PORTFOLIO API — the ONLY place the frontend talks to /api/Portfolio.
+//  Protected calls go through authFetch (adds the token, handles refresh).
+//  All functions throw ApiError (or SessionExpiredError) on failure.
+// ============================================================
+import { API_BASE, ApiError, authFetch, readError, safeFetch } from "./apiClient";
 
-export class ApiError extends Error {
-  constructor(message, status) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
+export { ApiError, SessionExpiredError } from "./apiClient";
 
-async function readError(response, fallback) {
-  const text = await response.text();
-  if (!text) return fallback;
-
-  try {
-    const problem = JSON.parse(text);
-    return problem.detail || problem.title || fallback;
-  } catch {
-    return text;
-  }
-}
-
-export async function generatePortfolioFromCv(file, accessToken) {
+/**
+ * POST /api/Portfolio/GenerateFromCv  [Authorize]
+ * Uploads a CV PDF; the backend's AI builds (or REPLACES) the user's portfolio.
+ * @returns {Promise<object>} the saved portfolio (PortfolioResponseDto)
+ */
+export async function generatePortfolioFromCv(file) {
+  // FormData = a multipart/form-data body, the format for file uploads.
+  // Don't set Content-Type yourself — the browser adds it with the boundary.
   const formData = new FormData();
   formData.append("file", file);
 
-  let response;
-  try {
-    response = await fetch(`${API_BASE}/api/Portfolio/GenerateFromCv`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: formData,
-    });
-  } catch {
-    throw new ApiError("Network error. Please try again later.", 0);
-  }
+  const response = await authFetch("/api/Portfolio/GenerateFromCv", {
+    method: "POST",
+    body: formData,
+  });
 
   if (!response.ok) {
     throw new ApiError(
@@ -43,26 +29,48 @@ export async function generatePortfolioFromCv(file, accessToken) {
       response.status,
     );
   }
-
   return response.json();
 }
 
+/**
+ * GET /api/Portfolio/{username}  [AllowAnonymous] — the public portfolio.
+ * @returns {Promise<object | null>} the portfolio, or null if this user has none yet (404)
+ */
 export async function getPortfolio(username) {
-  let response;
-  try {
-    response = await fetch(
-      `${API_BASE}/api/Portfolio/${encodeURIComponent(username)}`,
-    );
-  } catch {
-    throw new ApiError("Network error. Please try again later.", 0);
-  }
+  const response = await safeFetch(
+    `${API_BASE}/api/Portfolio/${encodeURIComponent(username)}`,
+  );
+
+  if (response.status === 404) return null;
 
   if (!response.ok) {
     throw new ApiError(
-      await readError(response, "Could not load this portfolio."),
+      await readError(response, "Could not load the portfolio."),
       response.status,
     );
   }
+  return response.json();
+}
 
+/**
+ * PUT /api/Portfolio/EditPortfolio  [Authorize]
+ * Saves the logged-in user's edits. The backend takes the username from the
+ * token, so a user can only ever save their OWN portfolio.
+ * @param {{ headline: string, content: object }} changes  — matches UpdatePortfolioDto
+ * @returns {Promise<object>} the saved portfolio
+ */
+export async function updatePortfolio(changes) {
+  const response = await authFetch("/api/Portfolio/EditPortfolio", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+
+  if (!response.ok) {
+    throw new ApiError(
+      await readError(response, "Could not save your changes."),
+      response.status,
+    );
+  }
   return response.json();
 }

@@ -1,0 +1,65 @@
+.cv-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 28px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.cv-upload label {
+  font-weight: 600;
+}
+
+.cv-upload input {
+  color: var(--text);
+}
+
+.cv-upload input::file-selector-button {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  margin-right: 12px;
+  padding: 10px 12px;
+}
+
+.cv-upload button {
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  color: var(--bg);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  margin-top: 10px;
+  padding: 13px;
+}
+
+.cv-upload button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cv-upload__hint {
+  color: var(--text-faint);
+  font-size: 0.82rem;
+}
+
+.cv-upload__alert {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+  padding: 12px 14px;
+}
+
+.cv-upload__privacy {
+  margin-top: 14px;
+  color: var(--text-faint);
+  font-size: 0.82rem;
+  text-align: center;
+}

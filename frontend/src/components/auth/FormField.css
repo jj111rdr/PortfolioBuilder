@@ -12,7 +12,8 @@
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   padding: 11px 14px;
   background: var(--bg);
@@ -24,17 +25,21 @@
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 
-/* Make the date picker's calendar icon visible on the dark background. */
-.field input[type="date"] {
-  color-scheme: dark;
+/* (The date picker's icon now follows the theme via `color-scheme` in theme.css.) */
+
+.field textarea {
+  resize: vertical;
+  line-height: 1.5;
 }
 
-.field input::placeholder {
+.field input::placeholder,
+.field textarea::placeholder {
   color: var(--text-faint);
 }
 
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);

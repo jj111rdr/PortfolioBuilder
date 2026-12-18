@@ -2,51 +2,25 @@
   min-height: 100vh;
 }
 
-.build-page__bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.build-page__user {
+  color: var(--text-faint);
+  font-size: 0.85rem;
+}
+
+.build-page__user strong {
+  color: var(--text-muted);
+}
+
+.build-page__message {
   max-width: var(--max-width);
-  width: 100%;
-  margin: 0 auto;
-  padding: 18px 24px;
-}
-
-.build-page__logo {
-  font-family: var(--font-mono);
-  font-size: 1.3rem;
-  font-weight: 700;
-}
-
-.build-page__bar-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.build-page__back {
+  margin: 80px auto;
+  padding: 24px;
   color: var(--text-muted);
-  font-size: 0.9rem;
+  text-align: center;
 }
 
-.build-page__back:hover {
-  color: var(--accent);
-}
-
-.build-page__upload {
-  max-width: 660px;
-  margin: 70px auto 90px;
-  padding: 0 24px;
-}
-
-.build-page__upload h1 {
-  font-size: clamp(2rem, 6vw, 3.2rem);
-  margin-top: 8px;
-}
-
-.build-page__upload > p:not(.build-page__eyebrow) {
-  color: var(--text-muted);
-  margin-top: 14px;
+.build-page__message--error {
+  color: var(--danger);
 }
 
 .build-page__eyebrow {
@@ -55,112 +29,135 @@
   font-size: 0.82rem;
 }
 
-.build-page__form {
+/* ---- Upload ---- */
+
+.build-page__upload {
+  max-width: 660px;
+  margin: 60px auto 90px;
+  padding: 0 24px;
+}
+
+.build-page__upload h1,
+.build-page__dashboard h1 {
+  font-size: clamp(2rem, 6vw, 3rem);
+  margin-top: 8px;
+}
+
+.build-page__upload > p:not(.build-page__eyebrow) {
+  color: var(--text-muted);
+  margin-top: 14px;
+}
+
+.build-page__cancel {
+  display: block;
+  margin: 18px auto 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+}
+
+.build-page__cancel:hover {
+  color: var(--accent);
+}
+
+/* ---- Dashboard ---- */
+
+.build-page__dashboard {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 50px 24px 40px;
+}
+
+.build-page__notice {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--success);
+  border-radius: var(--radius);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.build-page__actions {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+/* .btn is a <button> here (Re-upload) — reset browser button defaults. */
+.build-page__actions button.btn {
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+}
+
+.build-page__share {
   margin-top: 32px;
-  padding: 24px;
+  padding: 18px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 
-.build-page__form label {
+.build-page__share-label {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.build-page__share-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.build-page__share-row input {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.build-page__share-row button,
+.build-page__share-row a {
+  padding: 10px 16px;
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
   font-weight: 600;
 }
 
-.build-page__form input {
-  color: var(--text);
+.build-page__share-row button:hover,
+.build-page__share-row a:hover {
+  background: var(--accent-soft);
 }
 
-.build-page__form input::file-selector-button {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  cursor: pointer;
-  margin-right: 12px;
-  padding: 10px 12px;
-}
+/* ---- Preview ---- */
 
-.build-page__form button {
-  background: var(--accent);
-  border: none;
-  border-radius: var(--radius);
-  color: var(--bg);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  margin-top: 10px;
-  padding: 13px;
-}
-
-.build-page__form button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.build-page__hint {
-  color: var(--text-faint);
-  font-size: 0.82rem;
-}
-
-.build-page__alert {
-  background: var(--danger-soft);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius);
-  color: var(--danger);
-  padding: 12px 14px;
-}
-
-.build-page__privacy {
-  color: var(--text-faint) !important;
-  font-size: 0.82rem;
-  text-align: center;
-}
-
-.build-page__result {
+.build-page__preview {
   background: var(--bg-soft);
   border-top: 1px solid var(--border);
 }
 
-.build-page__result-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 24px;
+.build-page__preview-label {
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 70px 24px 0;
-}
-
-.build-page__result-head h2 {
-  margin-top: 8px;
-}
-
-.build-page__links {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.build-page__links a {
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  color: var(--accent);
-  padding: 9px 14px;
-}
-
-.build-page__signed-in {
+  padding: 24px 24px 0;
   color: var(--text-faint);
-  padding: 0 24px 50px;
-  text-align: center;
-}
-
-@media (max-width: 560px) {
-  .build-page__result-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
 }

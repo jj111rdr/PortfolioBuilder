@@ -5,7 +5,9 @@
 
 ## The Big Idea
 
-**Portfolio Builder** is a web app by **Junaid Javed** that does two things:
+**Portfolio Builder** is a web app by **Junaid Javed** that does two things.
+**Working name: "JJ website"** — use this name when talking about the site as a whole (its users,
+"not a JJ website user", etc.).
 
 1. **Showcases Junaid's own portfolio** at the site root (`junaidjavedjj.com`) — who he is,
    where he's from, job experience, university & personal projects, and links to LinkedIn,
@@ -179,12 +181,27 @@ frontend** while Junaid focuses on the backend and gives design/content directio
    - ✅ **CV upload page** → calls `POST /api/Portfolio/GenerateFromCv`.
    - ✅ **`PortfolioView.jsx`** renders the generated portfolio (experience/projects/skills/
      education/achievements). Already handles `highlights` as an array (→ separate bullet `<li>`s).
-   - 🔜 Still to polish: edit/save UI over the generated JSON, public route per `<username>`.
+   - ✅ **Logged-in dashboard (`/build`)** loads the user's EXISTING portfolio on login (no
+     re-upload needed), with **Edit**, **Re-upload CV**, **View public page**, **Copy share link**,
+     and **Log out**. Shows the upload form only if the user has no portfolio yet.
+   - ✅ **Edit page (`/build/edit`)** — form over the portfolio JSON → `PUT /api/Portfolio/EditPortfolio`.
+   - ✅ **Token refresh** — `authFetch()` (`frontend/src/api/apiClient.js`) retries a 401 once after
+     calling `/refresh-token`; if that fails it clears the session and sends the user to `/login`.
 3. ✅ Frontend talks to the backend (auth + CV generate working end-to-end; CORS configured).
 
+### Decisions (made)
+- **Public share page is STATIC (read-only).** `/PortfolioBuilder/<username>` is what a user shares
+  with people who are NOT JJ website users: no login, no edit controls, no dashboard chrome — just
+  the portfolio. All editing happens only behind login on `/build`.
+- **Token storage — NOW:** `sessionStorage` (access + refresh token + username + userId). Fine for
+  development. **PLANNED (decided, not yet built): move tokens to httpOnly cookies** so JavaScript
+  (and therefore an XSS bug) can never read them. That needs backend work: login/refresh set
+  `Set-Cookie` (HttpOnly, Secure, SameSite), refresh reads the cookie instead of the body, CORS gets
+  `AllowCredentials()` with an explicit origin, frontend fetches use `credentials: "include"`, plus a
+  logout endpoint that clears the cookie and revokes the refresh token in the DB.
+
 ### Still-open decisions
-- How auth tokens are stored client-side (in-memory vs httpOnly cookie).
-- Where the generated-portfolio pages render (route per `<username>`).
+- None blocking right now.
 
 ### Teaching preferences
 - Junaid is revising HTML/CSS and learning JS/React from near-zero — explain new JS/DOM/React

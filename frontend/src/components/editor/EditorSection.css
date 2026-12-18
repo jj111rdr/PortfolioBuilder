@@ -1,0 +1,29 @@
+.editor-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 26px;
+}
+
+.editor-section__head h2 {
+  font-size: 1.15rem;
+}
+
+.editor-section__head p {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.editor-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+@media (max-width: 560px) {
+  .editor-section {
+    padding: 20px 16px;
+  }
+}

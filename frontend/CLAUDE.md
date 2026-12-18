@@ -50,13 +50,27 @@ src/
 │   └── auth/
 │       ├── AuthLayout.jsx/.css   shell for login/signup (top bar + centered card; shared
 │       │                         .auth-form / .auth-submit / .auth-alert styles live here)
-│       └── FormField.jsx/.css    label + input + error/hint
+│       └── FormField.jsx/.css    label + input/textarea + error/hint (also used by the editor)
+│   ├── common/ThemeToggle, AppTopBar (logo + page links + toggle, for /build pages)
+│   ├── portfolio/PortfolioView  renders a generated portfolio (dashboard preview + public page)
+│   ├── portfolio/CvUploadForm   PDF picker + upload → onGenerated(portfolio)
+│   └── editor/EditorSection, ItemListEditor (config-driven list editor: add/remove/reorder)
 ├── pages/           ← one component per ROUTE
-│   ├── HomePage.jsx     "/"        — Junaid's portfolio (composes the sections)
-│   ├── LoginPage.jsx    "/login"
-│   └── SignupPage.jsx   "/signup"  (+ SignupPage.css)
-├── api/authApi.js   ← the ONLY place that calls /api/Authentication (pages never fetch directly).
-│                      loginUser() / registerUser() — currently STUBS that throw until wired.
+│   ├── HomePage.jsx            "/"        — Junaid's portfolio (composes the sections)
+│   ├── LoginPage.jsx           "/login"
+│   ├── SignupPage.jsx          "/signup"
+│   ├── BuildPortfolioPage.jsx  "/build"   — dashboard: loads existing portfolio; Edit / Re-upload
+│   │                                        CV / share link / log out; upload form if none yet
+│   ├── EditPortfolioPage.jsx   "/build/edit" — form over the portfolio JSON → PUT EditPortfolio
+│   └── PublicPortfolioPage.jsx "/PortfolioBuilder/:username" — PUBLIC, STATIC, read-only share page
+├── api/             ← the ONLY place that calls the backend (pages never fetch directly)
+│   ├── apiClient.js     authFetch() (Bearer token + auto refresh on 401, shared in-flight
+│   │                    refresh), ApiError, SessionExpiredError
+│   ├── authApi.js       loginUser / registerUser / refreshTokens
+│   └── portfolioApi.js  generatePortfolioFromCv / getPortfolio (null on 404) / updatePortfolio
+├── utils/authStorage.js  session in sessionStorage {accessToken, refreshToken, username, userId}
+├── utils/jwt.js          reads (not verifies) the JWT payload → userId for /refresh-token
+├── utils/portfolioDraft.js toDraft()/fromDraft(): portfolio JSON ⇄ edit-form state
 ├── utils/signupValidation.js ← client-side mirror of backend sign-up rules (UX only)
 ├── styles/theme.css ← DESIGN TOKENS (colors, fonts, radii). Change the theme HERE, one place.
 ├── App.jsx          ← route table (<Routes>): URL → page

@@ -8,6 +8,7 @@ import LoginPage from "./pages/LoginPage";
 import SignupPage from "./pages/SignupPage";
 import BuildPortfolioPage from "./pages/BuildPortfolioPage";
 import PublicPortfolioPage from "./pages/PublicPortfolioPage";
+import EditPortfolioPage from "./pages/EditPortfolioPage";
 
 export default function App() {
   return (
@@ -15,7 +16,10 @@ export default function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      {/* Logged-in only (each page redirects to /login otherwise) */}
       <Route path="/build" element={<BuildPortfolioPage />} />
+      <Route path="/build/edit" element={<EditPortfolioPage />} />
+      {/* PUBLIC + read-only: the link users share with anyone */}
       <Route path="/PortfolioBuilder/:username" element={<PublicPortfolioPage />} />
     </Routes>
   );

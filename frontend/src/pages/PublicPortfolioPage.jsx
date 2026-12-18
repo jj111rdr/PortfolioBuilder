@@ -1,5 +1,8 @@
+// "/PortfolioBuilder/:username" — the PUBLIC, static page a user shares.
+// Deliberately NO site navigation: the page belongs to the portfolio owner,
+// not to the JJ website. Only a small floating light/dark toggle remains.
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import PortfolioView from "../components/portfolio/PortfolioView";
 import ThemeToggle from "../components/common/ThemeToggle";
 import { getPortfolio } from "../api/portfolioApi";
@@ -33,19 +36,16 @@ export default function PublicPortfolioPage() {
 
   return (
     <div className="public-page">
-      <header className="public-page__bar">
-        <Link to="/">Portfolio Builder</Link>
-        <div className="public-page__bar-right">
-          <Link to="/login" className="public-page__cta">
-            Build your own portfolio
-          </Link>
-          <ThemeToggle />
-        </div>
-      </header>
+      <ThemeToggle className="public-page__theme-toggle" />
 
       {loading && <p className="public-page__message">Loading portfolio…</p>}
       {error && <p className="public-page__message" role="alert">{error}</p>}
-      {!loading && !error && <PortfolioView portfolio={portfolio} />}
+      {!loading && !error && !portfolio?.content && (
+        <p className="public-page__message">
+          There's no portfolio at this address yet.
+        </p>
+      )}
+      {!loading && !error && portfolio?.content && <PortfolioView portfolio={portfolio} />}
     </div>
   );
 }

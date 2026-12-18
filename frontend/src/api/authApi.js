@@ -73,3 +73,21 @@ export async function registerUser(newUser) {
   );
   return response.text();
 }
+
+/**
+ * POST /api/Authentication/refresh-token
+ * @param {{ userId: string, refreshToken: string }} request  — matches RefreshTokenRequestDto
+ * @returns {Promise<{ accessToken: string, refreshToken: string }>}  — a NEW pair
+ *
+ * The backend ROTATES the refresh token: the old one stops working the moment
+ * this succeeds, so the caller must save the new pair straight away.
+ * Backend responses: 200 + tokens, or 400 "Invalid refresh token." (expired/reused).
+ * Normally only apiClient.js calls this — pages don't.
+ */
+export async function refreshTokens(request) {
+  const response = await postJsonForUser(
+    "/api/Authentication/refresh-token",
+    request,
+  );
+  return response.json();
+}

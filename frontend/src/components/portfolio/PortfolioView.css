@@ -2,12 +2,12 @@
   width: 100%;
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 70px 24px 100px;
+  padding: 60px 24px 100px;
 }
 
 /* Hero — mirrors Junaid's Hero.css so generated portfolios look the same. */
 .portfolio-view__hero {
-  padding: 40px 0 80px;
+  padding: 0 0 80px;
   position: relative;
 }
 

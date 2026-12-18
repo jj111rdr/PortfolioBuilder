@@ -2,27 +2,13 @@
   min-height: 100vh;
 }
 
-.public-page__bar {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  max-width: var(--max-width);
-  width: 100%;
-  margin: 0 auto;
-  padding: 18px 24px;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-  align-items: center;
-}
-
-.public-page__bar-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.public-page__cta {
-  color: var(--accent);
+/* Floats in the top-right corner instead of sitting in a nav bar.
+   position: fixed = stays put while the visitor scrolls. */
+.public-page__theme-toggle {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 10;
 }
 
 .public-page__message {

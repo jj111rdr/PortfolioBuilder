@@ -1,146 +1,196 @@
+// "/build" — the logged-in user's dashboard.
+//
+//   • Has a portfolio  -> shows it, with Edit / Re-upload CV / View public page /
+//                         Copy share link.
+//   • No portfolio yet -> shows the CV upload form.
+//
+// The portfolio is FETCHED on arrival, so logging in shows the user's
+// existing portfolio — no need to upload the CV again.
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
+import AppTopBar from "../components/common/AppTopBar";
+import CvUploadForm from "../components/portfolio/CvUploadForm";
 import PortfolioView from "../components/portfolio/PortfolioView";
-import ThemeToggle from "../components/common/ThemeToggle";
-import { generatePortfolioFromCv } from "../api/portfolioApi";
-import {
-  getAccessToken,
-  getStoredUsername,
-} from "../utils/authStorage";
+import { getPortfolio } from "../api/portfolioApi";
+import { clearAuthSession, getStoredUsername } from "../utils/authStorage";
 import "./BuildPortfolioPage.css";
 
-const MAX_CV_SIZE = 10 * 1024 * 1024;
+// The public, read-only address a user shares with anyone (no login needed).
+// Built from the CURRENT site address, so it's right in dev and in production.
+function shareUrlFor(username) {
+  return `${window.location.origin}/PortfolioBuilder/${encodeURIComponent(username)}`;
+}
 
 export default function BuildPortfolioPage() {
   const navigate = useNavigate();
-  const accessToken = getAccessToken();
+  const location = useLocation();
   const username = getStoredUsername();
 
-  const [file, setFile] = useState(null);
-  const [error, setError] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [portfolio, setPortfolio] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [showUpload, setShowUpload] = useState(false);
+  // A one-line success message ("Changes saved", "Link copied"…).
+  // The edit page passes "saved" through navigation state after a save.
+  const [notice, setNotice] = useState(location.state?.saved ? "Your changes were saved." : "");
 
+  // Not logged in? Go to /login. (replace: true = don't leave /build in history.)
   useEffect(() => {
-    if (!accessToken) {
-      navigate("/login", { replace: true });
-    }
-  }, [accessToken, navigate]);
+    if (!username) navigate("/login", { replace: true });
+  }, [username, navigate]);
 
-  if (!accessToken) return null;
+  // Consume the "saved" flag so a page refresh doesn't show the notice again.
+  useEffect(() => {
+    if (location.state?.saved) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setError("");
+  // Load the user's existing portfolio once, when the page opens.
+  useEffect(() => {
+    if (!username) return;
+    let cancelled = false; // ignore the answer if the user already left the page
 
-    if (!file) {
-      setError("Choose a PDF CV to upload.");
-      return;
-    }
+    getPortfolio(username)
+      .then((result) => {
+        if (cancelled) return;
+        // A portfolio row without content counts as "none yet".
+        setPortfolio(result?.content ? result : null);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    const isPdf =
-      file.type === "application/pdf" ||
-      file.name.toLowerCase().endsWith(".pdf");
-    if (!isPdf) {
-      setError("Only PDF CV files are supported.");
-      return;
-    }
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
 
-    if (file.size > MAX_CV_SIZE) {
-      setError("The CV must be 10 MB or smaller.");
-      return;
-    }
+  if (!username) return null;
 
-    setSubmitting(true);
+  function handleLogout() {
+    clearAuthSession();
+    navigate("/");
+  }
+
+  function handleSessionExpired() {
+    navigate("/login", { state: { sessionExpired: true } });
+  }
+
+  function handleGenerated(generated) {
+    setPortfolio(generated);
+    setShowUpload(false);
+    setNotice("Your portfolio was generated from your CV.");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleCopyLink() {
     try {
-      const generated = await generatePortfolioFromCv(file, accessToken);
-      setPortfolio(generated);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
+      // The Clipboard API is async and only works on https:// or localhost.
+      await navigator.clipboard.writeText(shareUrlFor(username));
+      setNotice("Share link copied — paste it anywhere.");
+    } catch {
+      setNotice("Couldn't copy automatically — select the link and copy it.");
     }
   }
 
+  const hasPortfolio = portfolio !== null;
+  const shareUrl = shareUrlFor(username);
+
   return (
     <div className="build-page">
-      <header className="build-page__bar">
-        <Link to="/" className="build-page__logo">
-          PB<span className="accent">.</span>
-        </Link>
-        <div className="build-page__bar-right">
-          <Link to="/" className="build-page__back">← Back to portfolio</Link>
-          <ThemeToggle />
-        </div>
-      </header>
+      <AppTopBar>
+        <span className="build-page__user">
+          Signed in as <strong>{username}</strong>
+        </span>
+        <button type="button" className="app-top-bar__link" onClick={handleLogout}>
+          Log out
+        </button>
+      </AppTopBar>
 
-      <main>
-        <section className="build-page__upload">
-          <p className="build-page__eyebrow">Build your portfolio</p>
-          <h1>Upload your CV</h1>
-          <p>
-            The backend extracts the text, sends it to the AI parser, and saves
-            the generated portfolio JSON to your account.
+      <main className="build-page__main">
+        {loading && <p className="build-page__message">Loading your portfolio…</p>}
+
+        {!loading && loadError && (
+          <p className="build-page__message build-page__message--error" role="alert">
+            {loadError}
           </p>
+        )}
 
-          <form className="build-page__form" onSubmit={handleSubmit}>
-            {error && (
-              <p className="build-page__alert" role="alert">{error}</p>
-            )}
+        {/* ---- Upload: new users, or "Re-upload CV" ---- */}
+        {!loading && !loadError && (!hasPortfolio || showUpload) && (
+          <section className="build-page__upload">
+            <p className="build-page__eyebrow">
+              {hasPortfolio ? "Re-upload CV" : "Build your portfolio"}
+            </p>
+            <h1>{hasPortfolio ? "Upload a new CV" : "Upload your CV"}</h1>
+            <p>
+              {hasPortfolio
+                ? "This REPLACES your current portfolio — including any edits you made — with one generated from the new CV."
+                : "Our AI reads your CV and builds a portfolio from it. You can edit everything afterwards."}
+            </p>
 
-            <label htmlFor="cv-file">CV PDF</label>
-            <input
-              id="cv-file"
-              type="file"
-              accept=".pdf,application/pdf"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            <CvUploadForm
+              submitLabel={hasPortfolio ? "Replace my portfolio" : "Generate portfolio"}
+              onGenerated={handleGenerated}
+              onSessionExpired={handleSessionExpired}
             />
-            <p className="build-page__hint">PDF only · maximum 10 MB</p>
 
-            <button type="submit" disabled={submitting}>
-              {submitting ? "Building your portfolio…" : "Generate portfolio"}
-            </button>
-          </form>
-
-          <p className="build-page__privacy">
-            Your CV is processed by a third-party AI service to generate your
-            portfolio.
-          </p>
-        </section>
-
-        {portfolio && (
-          <section className="build-page__result">
-            <div className="build-page__result-head">
-              <div>
-                <p className="build-page__eyebrow">Portfolio generated</p>
-                <h2>Your portfolio is ready</h2>
-              </div>
-              <div className="build-page__links">
-                {portfolio.portfolioLink && (
-                  <a
-                    href={portfolio.portfolioLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Assigned address
-                  </a>
-                )}
-                {portfolio.username && (
-                  <Link to={`/PortfolioBuilder/${portfolio.username}`}>
-                    Preview here
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            <PortfolioView portfolio={portfolio} />
+            {hasPortfolio && (
+              <button
+                type="button"
+                className="build-page__cancel"
+                onClick={() => setShowUpload(false)}
+              >
+                Cancel — keep my current portfolio
+              </button>
+            )}
           </section>
         )}
 
-        {!portfolio && username && (
-          <p className="build-page__signed-in">
-            Signed in as <strong>{username}</strong>
-          </p>
+        {/* ---- Dashboard: the user's portfolio + actions ---- */}
+        {!loading && hasPortfolio && !showUpload && (
+          <>
+            <section className="build-page__dashboard">
+              <p className="build-page__eyebrow">Your portfolio</p>
+              <h1>Welcome back, {portfolio.fullName || username}</h1>
+
+              {notice && (
+                <p className="build-page__notice" role="status">{notice}</p>
+              )}
+
+              <div className="build-page__actions">
+                <Link to="/build/edit" className="btn btn--primary">Edit portfolio</Link>
+                <button type="button" className="btn btn--ghost" onClick={() => setShowUpload(true)}>
+                  Re-upload CV
+                </button>
+              </div>
+
+              <div className="build-page__share">
+                <p className="build-page__share-label">
+                  Your public link — anyone can view it, no account needed:
+                </p>
+                <div className="build-page__share-row">
+                  {/* readOnly input: easy to select & copy by hand, can't be edited */}
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    aria-label="Your public portfolio link"
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button type="button" onClick={handleCopyLink}>Copy link</button>
+                  <a href={shareUrl} target="_blank" rel="noopener noreferrer">Open ↗</a>
+                </div>
+              </div>
+            </section>
+
+            <section className="build-page__preview">
+              <p className="build-page__preview-label">Preview — this is what visitors see</p>
+              <PortfolioView portfolio={portfolio} />
+            </section>
+          </>
         )}
       </main>
     </div>

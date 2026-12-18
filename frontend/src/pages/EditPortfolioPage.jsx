@@ -1,0 +1,253 @@
+// "/build/edit" — edit every part of the logged-in user's portfolio.
+//
+// Flow: load the saved portfolio -> convert it to a "draft" (form state, see
+// utils/portfolioDraft.js) -> the user edits the draft -> Save converts it back
+// and PUTs it to /api/Portfolio/EditPortfolio -> back to /build.
+//
+// The whole form is ONE state object (`draft`). Each section gets its slice
+// and an onChange that replaces just that slice — see updateDraft().
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import AppTopBar from "../components/common/AppTopBar";
+import EditorSection from "../components/editor/EditorSection";
+import ItemListEditor from "../components/editor/ItemListEditor";
+import FormField from "../components/auth/FormField";
+import { getPortfolio, updatePortfolio } from "../api/portfolioApi";
+import { getStoredUsername } from "../utils/authStorage";
+import { CONTACT_FIELDS, EMPTY_ITEMS, fromDraft, toDraft } from "../utils/portfolioDraft";
+import "./EditPortfolioPage.css";
+
+// What each list section's cards contain. `wide` = spans both columns.
+const EXPERIENCE_FIELDS = [
+  { key: "role", label: "Role", type: "text", placeholder: "Software Engineer" },
+  { key: "company", label: "Company", type: "text", placeholder: "Acme Inc." },
+  { key: "startDate", label: "Start", type: "text", placeholder: "Jan 2022" },
+  { key: "endDate", label: "End", type: "text", placeholder: "Present" },
+  {
+    key: "highlights", label: "Highlights", type: "lines", wide: true, rows: 6,
+    hint: "One bullet point per line.",
+  },
+];
+
+const PROJECT_FIELDS = [
+  { key: "name", label: "Project name", type: "text", wide: true },
+  { key: "description", label: "Description", type: "textarea", wide: true },
+  { key: "technologies", label: "Technologies", type: "lines", hint: "One per line." },
+  { key: "url", label: "Link (optional)", type: "text", placeholder: "github.com/you/project" },
+];
+
+const SKILL_FIELDS = [
+  { key: "category", label: "Category", type: "text", placeholder: "Languages", wide: true },
+  { key: "items", label: "Skills", type: "lines", wide: true, hint: "One skill per line." },
+];
+
+const EDUCATION_FIELDS = [
+  { key: "institution", label: "Institution", type: "text", wide: true },
+  { key: "degree", label: "Degree", type: "text", wide: true },
+  { key: "startDate", label: "Start", type: "text", placeholder: "2018" },
+  { key: "endDate", label: "End", type: "text", placeholder: "2022" },
+];
+
+export default function EditPortfolioPage() {
+  const navigate = useNavigate();
+  const username = getStoredUsername();
+
+  const [draft, setDraft] = useState(null);       // null until loaded
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!username) navigate("/login", { replace: true });
+  }, [username, navigate]);
+
+  useEffect(() => {
+    if (!username) return;
+    let cancelled = false;
+
+    getPortfolio(username)
+      .then((portfolio) => {
+        if (cancelled) return;
+        if (!portfolio?.content) {
+          // Nothing to edit yet — the dashboard shows the upload form.
+          navigate("/build", { replace: true });
+          return;
+        }
+        setDraft(toDraft(portfolio));
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err.message);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [username, navigate]);
+
+  if (!username) return null;
+
+  // Replace ONE top-level part of the draft, keep the rest.
+  // The function form of setDraft (prev => …) always sees the latest state.
+  function updateDraft(key, value) {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function updateContact(key, value) {
+    setDraft((prev) => ({ ...prev, contact: { ...prev.contact, [key]: value } }));
+  }
+
+  async function handleSave(event) {
+    event.preventDefault();
+    setSaveError("");
+    setSaving(true);
+    try {
+      await updatePortfolio(fromDraft(draft));
+      // Back to the dashboard; it shows "Your changes were saved."
+      navigate("/build", { state: { saved: true } });
+    } catch (err) {
+      if (err.name === "SessionExpiredError") {
+        // Rare: the 1-day refresh token ran out. The edits are lost on
+        // navigation, so say so clearly instead of silently redirecting.
+        setSaveError(
+          "Your session has expired, so the changes couldn't be saved. Copy anything you need, then log in again.",
+        );
+      } else {
+        setSaveError(err.message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="edit-page">
+      <AppTopBar>
+        <Link to="/build" className="app-top-bar__link">← Back to dashboard</Link>
+      </AppTopBar>
+
+      <main className="edit-page__main">
+        <p className="edit-page__eyebrow">Edit portfolio</p>
+        <h1>Make it yours</h1>
+        <p className="edit-page__intro">
+          Fix anything the AI got wrong, add what it missed. Empty entries are
+          removed when you save.
+        </p>
+
+        {loadError && <p className="edit-page__alert" role="alert">{loadError}</p>}
+        {!draft && !loadError && <p className="edit-page__loading">Loading…</p>}
+
+        {draft && (
+          <form className="edit-page__form" onSubmit={handleSave}>
+            <EditorSection title="Basics" description="The top of your portfolio.">
+              <FormField label="Headline" htmlFor="edit-headline" hint="e.g. Senior .NET Engineer">
+                <input
+                  id="edit-headline"
+                  type="text"
+                  value={draft.headline}
+                  onChange={(e) => updateDraft("headline", e.target.value)}
+                />
+              </FormField>
+              <FormField label="About you" htmlFor="edit-bio" hint="2–3 sentences, first person.">
+                <textarea
+                  id="edit-bio"
+                  rows={5}
+                  value={draft.bio}
+                  onChange={(e) => updateDraft("bio", e.target.value)}
+                />
+              </FormField>
+            </EditorSection>
+
+            <EditorSection
+              title="Contact & links"
+              description="Shown as icons under your name. Leave blank to hide. Your phone number is shown as a WhatsApp link."
+            >
+              <div className="edit-page__grid">
+                {CONTACT_FIELDS.map(({ key, label, placeholder }) => (
+                  <FormField key={key} label={label} htmlFor={`edit-contact-${key}`}>
+                    <input
+                      id={`edit-contact-${key}`}
+                      type="text"
+                      value={draft.contact[key]}
+                      placeholder={placeholder}
+                      onChange={(e) => updateContact(key, e.target.value)}
+                    />
+                  </FormField>
+                ))}
+              </div>
+            </EditorSection>
+
+            <EditorSection title="Experience">
+              <ItemListEditor
+                idPrefix="experience"
+                items={draft.experience}
+                fields={EXPERIENCE_FIELDS}
+                emptyItem={EMPTY_ITEMS.experience}
+                itemTitle={(job, i) => job.role || job.company || `Job ${i + 1}`}
+                addLabel="Add job"
+                onChange={(items) => updateDraft("experience", items)}
+              />
+            </EditorSection>
+
+            <EditorSection title="Projects">
+              <ItemListEditor
+                idPrefix="projects"
+                items={draft.projects}
+                fields={PROJECT_FIELDS}
+                emptyItem={EMPTY_ITEMS.projects}
+                itemTitle={(project, i) => project.name || `Project ${i + 1}`}
+                addLabel="Add project"
+                onChange={(items) => updateDraft("projects", items)}
+              />
+            </EditorSection>
+
+            <EditorSection title="Skills">
+              <ItemListEditor
+                idPrefix="skills"
+                items={draft.skills}
+                fields={SKILL_FIELDS}
+                emptyItem={EMPTY_ITEMS.skills}
+                itemTitle={(group, i) => group.category || `Skill group ${i + 1}`}
+                addLabel="Add skill group"
+                onChange={(items) => updateDraft("skills", items)}
+              />
+            </EditorSection>
+
+            <EditorSection title="Education">
+              <ItemListEditor
+                idPrefix="education"
+                items={draft.education}
+                fields={EDUCATION_FIELDS}
+                emptyItem={EMPTY_ITEMS.education}
+                itemTitle={(school, i) => school.institution || `School ${i + 1}`}
+                addLabel="Add education"
+                onChange={(items) => updateDraft("education", items)}
+              />
+            </EditorSection>
+
+            <EditorSection title="Achievements" description="Certifications, awards, roles.">
+              <FormField label="Achievements" htmlFor="edit-achievements" hint="One per line.">
+                <textarea
+                  id="edit-achievements"
+                  rows={6}
+                  value={draft.achievements.join("\n")}
+                  onChange={(e) => updateDraft("achievements", e.target.value.split("\n"))}
+                />
+              </FormField>
+            </EditorSection>
+
+            {/* Sticky footer: Save stays reachable however far you scroll. */}
+            <div className="edit-page__footer">
+              {saveError && <p className="edit-page__alert" role="alert">{saveError}</p>}
+              <div className="edit-page__footer-buttons">
+                <Link to="/build" className="btn btn--ghost">Cancel</Link>
+                <button type="submit" className="btn btn--primary" disabled={saving}>
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </main>
+    </div>
+  );
+}

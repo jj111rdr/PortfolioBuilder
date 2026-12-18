@@ -14,6 +14,8 @@ export default function LoginPage() {
   // username along (see navigate("/login", { state }) in SignupPage.jsx).
   const location = useLocation();
   const justRegistered = location.state?.justRegistered;
+  // …or we were sent here because the login expired (see api/apiClient.js).
+  const sessionExpired = location.state?.sessionExpired;
 
   // "Controlled inputs": React state is the single source of truth for what's
   // in each box. Typing calls setUsername/setPassword, which re-renders.
@@ -63,6 +65,11 @@ export default function LoginPage() {
         {justRegistered && !error && (
           <p className="auth-alert auth-alert--success">
             Account created! Log in to get started.
+          </p>
+        )}
+        {sessionExpired && !error && (
+          <p className="auth-alert auth-alert--error">
+            Your session expired. Please log in again.
           </p>
         )}
         {error && <p className="auth-alert auth-alert--error" role="alert">{error}</p>}

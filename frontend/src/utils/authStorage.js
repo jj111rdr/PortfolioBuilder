@@ -1,10 +1,34 @@
+// ============================================================
+//  AUTH SESSION STORAGE — where the logged-in user's tokens live.
+//
+//  NOW: sessionStorage (cleared when the browser tab closes).
+//  PLANNED: httpOnly cookies set by the backend, so JavaScript can't read
+//  the tokens at all (see "Decisions" in the root CLAUDE.md). When that
+//  lands, most of this file goes away.
+// ============================================================
+import { getUserIdFromToken } from "./jwt";
+
 const AUTH_SESSION_KEY = "portfolio-builder-auth";
 
+function writeSession(session) {
+  sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+}
+
+/** Called after login. userId is read from the access token (needed by /refresh-token). */
 export function saveAuthSession({ accessToken, refreshToken, username }) {
-  sessionStorage.setItem(
-    AUTH_SESSION_KEY,
-    JSON.stringify({ accessToken, refreshToken, username }),
-  );
+  writeSession({
+    accessToken,
+    refreshToken,
+    username,
+    userId: getUserIdFromToken(accessToken),
+  });
+}
+
+/** Called after a successful refresh: swap in the new pair, keep username/userId. */
+export function updateAuthTokens({ accessToken, refreshToken }) {
+  const session = getAuthSession();
+  if (!session) return;
+  writeSession({ ...session, accessToken, refreshToken });
 }
 
 export function getAuthSession() {

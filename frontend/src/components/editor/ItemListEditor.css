@@ -1,0 +1,98 @@
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.item-list__empty {
+  color: var(--text-faint);
+  font-size: 0.9rem;
+}
+
+.item-list__card {
+  background: var(--bg-soft); /* a shade off the inputs (which use --bg) */
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.item-list__card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.item-list__card-head h3 {
+  font-size: 0.95rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-list__actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.item-list__actions button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 5px 10px;
+}
+
+.item-list__actions button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.item-list__actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.item-list__actions .item-list__remove:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Two columns of fields on wide screens; "wide" fields span both. */
+.item-list__fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.item-list__wide {
+  grid-column: 1 / -1;
+}
+
+.item-list__add {
+  align-self: flex-start;
+  background: transparent;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 16px;
+}
+
+.item-list__add:hover {
+  background: var(--accent-soft);
+}
+
+@media (max-width: 560px) {
+  .item-list__fields {
+    grid-template-columns: 1fr;
+  }
+}
