@@ -7,8 +7,8 @@
 
 The web frontend for **Portfolio Builder**. Two parts:
 1. **Junaid's own portfolio** — a single-page showcase (DONE). This is what loads at the site root.
-2. **"Build your own portfolio" flow** — register / login / CV upload / edit (NOT built yet).
-   Will consume the backend ASP.NET Core auth APIs.
+2. **"Build your own portfolio" flow** — register / login / CV upload / edit (BUILT & working).
+   Consumes the backend ASP.NET Core auth + portfolio APIs.
 
 ## Stack
 
@@ -116,16 +116,68 @@ Any social URL left starting with `TODO` is auto-hidden, so nothing broken rende
 
 ## What's NEXT (frontend)
 
-1. Real social links + optional photo.
-2. **Auth UI** — login + signup pages are BUILT (navbar "Build your own portfolio" → /login →
-   "New here? Sign up" → /signup). Remaining: implement the fetch calls in `src/api/authApi.js`:
-   - Backend base URL (dev): `https://localhost:7036` (Scalar docs at `/scalar/v1`).
-   - `POST /api/Authentication/create-user`, `POST /api/Authentication/login`
-     (returns `{ accessToken, refreshToken }`), `POST /api/Authentication/refresh-token`.
-   - Protected calls send header `Authorization: Bearer <accessToken>`.
-   - **Decide:** where to store the token (in-memory vs httpOnly cookie) — see root CLAUDE.md.
-   - Will need **CORS** enabled on the backend for the Vite origin (`http://localhost:5173`).
-3. The generated-portfolio view (route per `<username>`), edit/save, CV upload.
+Smaller follow-ups:
+- Real social links + optional photo in `src/data/profile.js` (replace `TODO_` entries).
+
+### DONE already (don't rebuild)
+Auth UI (login/signup), token storage + auto-refresh (`api/apiClient.js`, `utils/authStorage.js`),
+CV upload, the `/build` dashboard, the edit page, the public `/PortfolioBuilder/:username` page,
+and the **admin dashboard** (`pages/AdminPage.jsx`, `/admin`) are all built. CORS is configured on
+the backend. Base URL (dev): `https://localhost:7036`.
+
+## Admin dashboard ✅ BUILT (spec kept below for reference)
+
+How it works: ONE login endpoint for everyone. `LoginPage` calls `isAdmin()` (`utils/authStorage.js`),
+which reads the role claim from the CURRENT access token via `getRoleFromToken()` (`utils/jwt.js`) —
+the role is never stored separately, so it can't drift from the token. admin → `/admin`, user →
+`/build`. `/admin` redirects non-admins and treats an API 403 as "not admin". `/build` shows a
+"Users list" link for the admin. `utils/dates.js` treats timezone-less backend timestamps as UTC.
+
+**Who:** only **Junaid** is admin (`Role = "admin"`, set in the DB; there is no "register as admin").
+Everyone else is `"user"`. The admin page is **read-only** — a table of all users.
+
+**How the frontend knows someone is admin:** the role is a claim inside the JWT (not in the login
+response body). Extend `utils/jwt.js` to read the **role claim** from the decoded payload — the key
+is the long URI `http://schemas.microsoft.com/ws/2008/06/identity/claims/role`, value `"admin"`.
+After login, if role is admin, send them to `/admin` (and/or show an "Admin" link); otherwise `/build`.
+
+**The endpoint (already built on the backend):**
+- `GET /api/AdminUser/get-users` — requires `Authorization: Bearer <token>` of an **admin**.
+- Server enforces `[Authorize(Roles = "admin")]`: a normal user's token gets **403**. The frontend
+  role-gate is only UX — the server is the real guard, so handle a 403 gracefully.
+- Add a `getUsers()` call in a new `src/api/adminApi.js` (use `authFetch`, like the other api modules —
+  pages never fetch directly).
+
+**Response shape** (ASP.NET serializes C# PascalCase → **camelCase** JSON):
+```json
+{
+  "totalUsers": 12,
+  "users": [
+    {
+      "username": "mali1980",
+      "firstName": "Muhammad", "lastName": "Ali",
+      "dateOfBirth": "1980-05-01",          // date only
+      "gender": "Male",
+      "email": "muhammad.ali@example.com",
+      "createdAt": "2026-12-08T20:20:31Z",  // full timestamp
+      "portfolioLink": "https://.../mali1980", // NULLABLE — null if no portfolio yet
+      "updatedAt": "2026-12-13T16:52:51Z"      // NULLABLE — null if no portfolio
+    }
+  ]
+}
+```
+
+**The page (`pages/AdminPage.jsx`, route `/admin`):**
+- Show the **total user count** prominently, then a **table**: Username · Name (first + last) · DOB ·
+  Gender · **Email (clickable `mailto:`)** · Created At (formatted) · **Portfolio Link (clickable `<a>`,
+  or "—" when null)** · Updated At (formatted, or "—" when null).
+- Gate the route: render only for an admin; a non-admin (or a 403) → redirect to `/build` or `/login`.
+- Reuse existing shells (`AppTopBar`, theme tokens) and the design system — no new colors.
+
+**Constraints (important — do NOT add these):** no delete-user, no editing other users' portfolios,
+no destructive controls at all. The admin edits his OWN portfolio in code (`src/data/*.js`), so the
+/admin top bar has only "Junaid's portfolio" (→ `/`) and "Log out" — no edit link.
+This is a free community site — the admin view is purely informational.
 
 ## Teaching note
 Junaid is learning JS/React from near-zero. Explain new concepts (hooks, props, state, fetch,

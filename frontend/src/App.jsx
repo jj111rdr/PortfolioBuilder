@@ -9,6 +9,7 @@ import SignupPage from "./pages/SignupPage";
 import BuildPortfolioPage from "./pages/BuildPortfolioPage";
 import PublicPortfolioPage from "./pages/PublicPortfolioPage";
 import EditPortfolioPage from "./pages/EditPortfolioPage";
+import AdminPage from "./pages/AdminPage";
 
 export default function App() {
   return (
@@ -19,6 +20,8 @@ export default function App() {
       {/* Logged-in only (each page redirects to /login otherwise) */}
       <Route path="/build" element={<BuildPortfolioPage />} />
       <Route path="/build/edit" element={<EditPortfolioPage />} />
+      {/* Admin only (redirects non-admins; the API also rejects them with 403) */}
+      <Route path="/admin" element={<AdminPage />} />
       {/* PUBLIC + read-only: the link users share with anyone */}
       <Route path="/PortfolioBuilder/:username" element={<PublicPortfolioPage />} />
     </Routes>

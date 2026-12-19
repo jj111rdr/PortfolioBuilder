@@ -6,7 +6,7 @@
 //  the tokens at all (see "Decisions" in the root CLAUDE.md). When that
 //  lands, most of this file goes away.
 // ============================================================
-import { getUserIdFromToken } from "./jwt";
+import { getRoleFromToken, getUserIdFromToken } from "./jwt";
 
 const AUTH_SESSION_KEY = "portfolio-builder-auth";
 
@@ -49,6 +49,16 @@ export function getAccessToken() {
 
 export function getStoredUsername() {
   return getAuthSession()?.username ?? null;
+}
+
+/**
+ * True if the logged-in user is the admin. Read from the token every time
+ * (not stored separately), so it can never drift out of sync with the token.
+ * UX only — the backend's [Authorize(Roles = "admin")] is the real guard.
+ */
+export function isAdmin() {
+  const token = getAccessToken();
+  return token ? getRoleFromToken(token) === "admin" : false;
 }
 
 export function clearAuthSession() {

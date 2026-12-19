@@ -32,6 +32,25 @@ export function decodeJwtPayload(token) {
   }
 }
 
+// ClaimTypes.Role is written as this long URI (or the short "role").
+const ROLE_CLAIMS = ["http://schemas.microsoft.com/ws/2008/06/identity/claims/role", "role"];
+
+/**
+ * @returns {string | null} the role from an access token: "admin" or "user".
+ * UX ONLY — decides which page to show. The SERVER enforces the real rule
+ * ([Authorize(Roles = "admin")] checks the signature; a faked role gets 403).
+ */
+export function getRoleFromToken(token) {
+  const payload = decodeJwtPayload(token);
+  if (!payload) return null;
+  const key = ROLE_CLAIMS.find((claim) => payload[claim]);
+  if (!key) return null;
+  const role = payload[key];
+  // A user with several roles gets an ARRAY here; take admin if it's in there.
+  if (Array.isArray(role)) return role.includes("admin") ? "admin" : role[0] ?? null;
+  return role;
+}
+
 /** @returns {string | null} the user's id (GUID) from an access token */
 export function getUserIdFromToken(token) {
   const payload = decodeJwtPayload(token);

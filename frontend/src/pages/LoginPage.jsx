@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
 import { loginUser } from "../api/authApi";
-import { saveAuthSession } from "../utils/authStorage";
+import { isAdmin, saveAuthSession } from "../utils/authStorage";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -43,7 +43,10 @@ export default function LoginPage() {
         refreshToken: tokens.refreshToken,
         username: username.trim(),
       });
-      navigate("/build");
+      // ONE login for everyone — the role inside the token decides where to go.
+      //   admin -> the users list
+      //   user  -> /build (shows their portfolio, or the CV upload if they have none)
+      navigate(isAdmin() ? "/admin" : "/build");
     } catch (err) {
       setError(err.message);
     } finally {

@@ -12,7 +12,7 @@ import AppTopBar from "../components/common/AppTopBar";
 import CvUploadForm from "../components/portfolio/CvUploadForm";
 import PortfolioView from "../components/portfolio/PortfolioView";
 import { getPortfolio } from "../api/portfolioApi";
-import { clearAuthSession, getStoredUsername } from "../utils/authStorage";
+import { clearAuthSession, getStoredUsername, isAdmin } from "../utils/authStorage";
 import "./BuildPortfolioPage.css";
 
 // The public, read-only address a user shares with anyone (no login needed).
@@ -104,6 +104,10 @@ export default function BuildPortfolioPage() {
         <span className="build-page__user">
           Signed in as <strong>{username}</strong>
         </span>
+        {/* Only the admin sees this — and the API still checks on its own. */}
+        {isAdmin() && (
+          <Link to="/admin" className="app-top-bar__link">Users list</Link>
+        )}
         <button type="button" className="app-top-bar__link" onClick={handleLogout}>
           Log out
         </button>
