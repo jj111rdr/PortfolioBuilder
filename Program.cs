@@ -5,6 +5,7 @@ using Portfolio_Builder.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Portfolio_Builder.Services.Helpers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +24,7 @@ builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IPortfolioService, PortfolioService>();
 builder.Services.AddSingleton<IPdfTextExtractor, PdfTextExtractor>(); // stateless
 builder.Services.AddSingleton<ICvParsingService, CvParsingService>(); // holds a reusable ChatClient
+builder.Services.AddSingleton<IUploadImageService, UploadImageService>();
 builder.Services.AddScoped<IAdminUserService, AdminUserService>();
 builder.Services.AddHttpClient();
 
@@ -61,7 +63,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
-
+app.UseStaticFiles();
 app.UseHttpsRedirection();
 
 // CORS must run before authentication/authorization so preflight (OPTIONS)

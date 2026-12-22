@@ -179,6 +179,44 @@ no destructive controls at all. The admin edits his OWN portfolio in code (`src/
 /admin top bar has only "Junaid's portfolio" (→ `/`) and "Log out" — no edit link.
 This is a free community site — the admin view is purely informational.
 
+## Image uploads (TO BUILD) 🔜
+
+Users can optionally add **1 profile photo**, **1 image per experience**, and **1 image per project**
+(exactly one each — a single string field, not an array). Images are OPTIONAL.
+
+**Endpoint (backend, done):**
+- `POST /api/Portfolio/UploadImage` — `[Authorize]`, **multipart/form-data**, field name **`file`**.
+- Accepts **jpg / jpeg / png / webp**, **max 3 MB**. Rejects others with `400` (plain-text message).
+- Returns a **root-relative URL string** like `"/ImageUploads/<guid>.webp"` (JSON string in the body).
+- Add an `uploadImage(file)` call in `src/api/portfolioApi.js` using `authFetch` with a `FormData` body.
+  **Do NOT set a `Content-Type` header for FormData** — the browser sets the multipart boundary itself.
+
+**⚠️ Cross-origin images — READ THIS.** Images are served by the **backend** (`https://localhost:7036`),
+not the Vite frontend (`http://localhost:5173`). The stored URL is **root-relative on purpose**, so when
+you render it you must **prepend the backend base URL**: `<img src={API_BASE + photo} />`. (Use the same
+base URL constant the api modules already use. `<img>` loads cross-origin fine — no CORS needed.)
+
+**Where the URL goes in the portfolio JSON** (added client-side, then saved via `PUT EditPortfolio`):
+- Profile photo → **top-level** `content.photo` (string).
+- Each experience item → `experience[i].image` (string).
+- Each project item → `projects[i].image` (string).
+
+**Flow — upload-on-select (two sequential calls, NOT parallel):**
+1. User picks an image in the editor → immediately `POST /UploadImage` → get the URL back.
+2. Put that URL into the edit-form state (`content.photo` / the item's `image`) + show a preview
+   (remember to prepend `API_BASE`).
+3. User clicks **Save** → the existing `PUT /EditPortfolio` persists the whole `Content` (text + URLs).
+   No new save endpoint — the image URL rides along in the portfolio JSON.
+
+**Rendering (public + dashboard views, `PortfolioView.jsx`):** if `content.photo` exists, show it
+(prepend `API_BASE`); likewise each experience/project `image`. All optional — render nothing if absent.
+
+**Known limitation to surface in the UI:** re-uploading a CV **regenerates and overwrites the portfolio**,
+which currently **clears photo + images**. Until the backend preserves them, warn the user before
+re-upload (e.g. "Re-uploading your CV will replace your current portfolio, including images").
+
+**Constraint:** images are optional and purely cosmetic — don't block save or CV-generation on them.
+
 ## Teaching note
 Junaid is learning JS/React from near-zero. Explain new concepts (hooks, props, state, fetch,
 async) when they come up; prefer clear, conventional code over clever shortcuts.

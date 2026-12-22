@@ -2,7 +2,7 @@ using System.Text;
 using UglyToad.PdfPig;                 // namespace is UglyToad.PdfPig (package id: PdfPig)
 using UglyToad.PdfPig.Content;
 
-namespace Portfolio_Builder.Services;
+namespace Portfolio_Builder.Services.Helpers;
 
 // Extracts text from a PDF using PdfPig (pure-managed, no native deps).
 // Stateless -> safe to register as a singleton.

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Portfolio_Builder.Entities.DTOs;
 using Portfolio_Builder.Services;
+using Portfolio_Builder.Services.Helpers;
 
 namespace Portfolio_Builder.Controllers;
 
@@ -9,7 +10,8 @@ namespace Portfolio_Builder.Controllers;
 [ApiController]
 public class PortfolioController(
     IPortfolioService portfolioService,
-    IPdfTextExtractor pdfTextExtractor) : ControllerBase
+    IPdfTextExtractor pdfTextExtractor,
+    IUploadImageService uploadImageService) : ControllerBase
 {
     // Create the logged-in user's portfolio. The username comes from the JWT
     // (set as ClaimTypes.Name when the token was issued) — NOT from the body,
@@ -119,5 +121,23 @@ public class PortfolioController(
         // Return the saved portfolio in the safe DTO shape (no raw entity).
         var dto = await portfolioService.GetPortfolioByUsernameAsync(username);
         return Ok(dto);
+    }
+
+    // Upload one image (profile/experience/project). Returns its public URL, which the
+    // frontend then stores in the portfolio JSON via EditPortfolio. [Authorize] = logged-in only.
+    [Authorize]
+    [HttpPost("UploadImage")]
+    [RequestSizeLimit(3 * 1024 * 1024)] // 3 MB cap on the upload
+    public async Task<IActionResult> UploadImage(IFormFile file)
+    {
+        try
+        {
+            var imageUrl = await uploadImageService.UploadImageAsync(file);
+            return Ok(imageUrl);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 }

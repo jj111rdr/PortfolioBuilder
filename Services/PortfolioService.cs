@@ -133,12 +133,28 @@ public class PortfolioService(
             context.Portfolios.Add(portfolio);
         }
 
+        // Preserve the user's profile photo across CV re-uploads. The photo lives in the
+        // OLD Content JSON (added via edit, not produced by the CV), so capture it BEFORE
+        // we overwrite Content. (Per-item images aren't preserved — those items change.)
+        string? existingPhoto = null;
+        if (!string.IsNullOrWhiteSpace(portfolio.Content))
+        {
+            existingPhoto = JsonNode.Parse(portfolio.Content)?["photo"]?.ToString();
+        }
+
         // Headline has its own column (matching the Edit API), so lift it OUT of the
         // JSON into Portfolio.Headline and remove it from Content — one source of truth.
         if (parsed.Content is JsonObject contentObj)
         {
             portfolio.Headline = contentObj["headline"]?.ToString();
             contentObj.Remove("headline");
+
+            // Re-attach the preserved profile photo so re-generating doesn't wipe it.
+            if (!string.IsNullOrEmpty(existingPhoto))
+            {
+                contentObj["photo"] = existingPhoto;
+            }
+
             portfolio.Content = contentObj.ToJsonString();
         }
         else

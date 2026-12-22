@@ -1,4 +1,4 @@
-namespace Portfolio_Builder.Services;
+namespace Portfolio_Builder.Services.Helpers;
 
 public interface IPdfTextExtractor
 {
