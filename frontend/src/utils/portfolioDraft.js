@@ -26,8 +26,8 @@ export const CONTACT_FIELDS = [
 
 // Blank items, used by the "+ Add" buttons.
 export const EMPTY_ITEMS = {
-  experience: { role: "", company: "", startDate: "", endDate: "", highlights: [] },
-  projects: { name: "", description: "", technologies: [], url: "" },
+  experience: { role: "", company: "", startDate: "", endDate: "", highlights: [], image: "" },
+  projects: { name: "", description: "", technologies: [], url: "", image: "" },
   skills: { category: "", items: [] },
   education: { institution: "", degree: "", startDate: "", endDate: "" },
 };
@@ -51,6 +51,8 @@ export function toDraft(portfolio) {
     // form doesn't know about (e.g. a field added to the AI schema later).
     extra: content,
     bio: text(content.bio),
+    // Optional images: a root-relative path from /UploadImage, or "" for none.
+    photo: text(content.photo),
     contact: Object.fromEntries(
       CONTACT_FIELDS.map(({ key }) => [
         key,
@@ -64,12 +66,14 @@ export function toDraft(portfolio) {
       startDate: text(job.startDate),
       endDate: text(job.endDate),
       highlights: lines(job.highlights ?? job.description),
+      image: text(job.image),
     })),
     projects: list(content.projects).map((project) => ({
       name: text(project.name),
       description: text(project.description),
       technologies: lines(project.technologies ?? project.tech),
       url: text(project.url ?? project.link),
+      image: text(project.image),
     })),
     skills: list(content.skills).map((group) => ({
       category: text(group.category),
@@ -102,6 +106,13 @@ function cleanItem(item) {
   );
 }
 
+// No image = no "image" key at all, so the saved JSON stays tidy.
+function dropEmptyImage(item) {
+  if (item.image) return item;
+  const { image: _unused, ...rest } = item;
+  return rest;
+}
+
 // An item where the user filled in nothing at all is dropped.
 function hasContent(item) {
   return Object.values(item).some((value) =>
@@ -109,7 +120,7 @@ function hasContent(item) {
   );
 }
 
-const cleanList = (items) => items.map(cleanItem).filter(hasContent);
+const cleanList = (items) => items.map(cleanItem).filter(hasContent).map(dropEmptyImage);
 
 /** Form state -> { headline, content } ready for PUT /api/Portfolio/EditPortfolio. */
 export function fromDraft(draft) {
@@ -117,10 +128,15 @@ export function fromDraft(draft) {
   // The site shows the phone as a WhatsApp link, so store it under both keys.
   contact.whatsapp = contact.phone;
 
+  // Start from every key the portfolio had, minus the old photo (re-added below if set).
+  const { photo: _oldPhoto, ...extra } = draft.extra;
+  const photo = draft.photo.trim();
+
   return {
     headline: draft.headline.trim(),
     content: {
-      ...draft.extra,
+      ...extra,
+      ...(photo && { photo }),
       bio: draft.bio.trim(),
       contact,
       experience: cleanList(draft.experience),

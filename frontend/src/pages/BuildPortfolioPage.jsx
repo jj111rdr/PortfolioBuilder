@@ -131,7 +131,7 @@ export default function BuildPortfolioPage() {
             <h1>{hasPortfolio ? "Upload a new CV" : "Upload your CV"}</h1>
             <p>
               {hasPortfolio
-                ? "This REPLACES your current portfolio — including any edits you made — with one generated from the new CV."
+                ? "This REPLACES your current portfolio — including any edits you made and any pictures you added — with one generated from the new CV."
                 : "Our AI reads your CV and builds a portfolio from it. You can edit everything afterwards."}
             </p>
 

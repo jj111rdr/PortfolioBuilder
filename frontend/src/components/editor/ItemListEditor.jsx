@@ -7,12 +7,14 @@
 //   "text"     — one-line <input>
 //   "textarea" — multi-line text (a paragraph)
 //   "lines"    — a LIST of strings, edited as one entry per line
+//   "image"    — one optional picture (see ImageUploadField); the item stores its path
 //
 // IMPORTANT React idea — immutability: we never change `items` in place.
 // Every edit builds a NEW array and hands it to onChange(); the parent stores
 // it in state, and React re-renders. (Mutating the old array would NOT
 // trigger a re-render, because React compares by reference.)
 import FormField from "../auth/FormField";
+import ImageUploadField from "./ImageUploadField";
 import "./ItemListEditor.css";
 
 export default function ItemListEditor({
@@ -23,6 +25,9 @@ export default function ItemListEditor({
   itemTitle,     // (item, index) => card heading
   addLabel,
   onChange,      // (newItems) => void
+  onUploadingChange, // passed to image fields, so the page can block Save mid-upload
+  locked = false,    // true while an image uploads: no reorder/remove/add, so the
+                     // finished upload lands on the right item
 }) {
   function updateField(index, key, value) {
     // .map returns a new array; `{ ...item, [key]: value }` a new object.
@@ -56,11 +61,12 @@ export default function ItemListEditor({
           <div className="item-list__card-head">
             <h3>{itemTitle(item, index)}</h3>
             <div className="item-list__actions">
-              <button type="button" onClick={() => move(index, -1)} disabled={index === 0}
+              <button type="button" onClick={() => move(index, -1)} disabled={locked || index === 0}
                 aria-label="Move up" title="Move up">↑</button>
               <button type="button" onClick={() => move(index, 1)}
-                disabled={index === items.length - 1} aria-label="Move down" title="Move down">↓</button>
-              <button type="button" className="item-list__remove" onClick={() => remove(index)}>
+                disabled={locked || index === items.length - 1} aria-label="Move down" title="Move down">↓</button>
+              <button type="button" className="item-list__remove" onClick={() => remove(index)}
+                disabled={locked}>
                 Remove
               </button>
             </div>
@@ -70,6 +76,19 @@ export default function ItemListEditor({
             {fields.map((field) => {
               const id = `${idPrefix}-${index}-${field.key}`;
               const value = item[field.key];
+              if (field.type === "image") {
+                return (
+                  <div key={field.key} className="item-list__wide">
+                    <ImageUploadField
+                      label={field.label}
+                      hint={field.hint}
+                      value={value}
+                      onChange={(path) => updateField(index, field.key, path)}
+                      onUploadingChange={onUploadingChange}
+                    />
+                  </div>
+                );
+              }
               return (
                 <div key={field.key} className={field.wide ? "item-list__wide" : ""}>
                   <FormField label={field.label} htmlFor={id} hint={field.hint}>
@@ -106,7 +125,7 @@ export default function ItemListEditor({
         </div>
       ))}
 
-      <button type="button" className="item-list__add" onClick={add}>
+      <button type="button" className="item-list__add" onClick={add} disabled={locked}>
         + {addLabel}
       </button>
     </div>

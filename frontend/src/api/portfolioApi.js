@@ -33,6 +33,38 @@ export async function generatePortfolioFromCv(file) {
 }
 
 /**
+ * POST /api/Portfolio/UploadImage  [Authorize]
+ * Uploads ONE image (jpg/png/webp, max 3 MB). It is NOT attached to the
+ * portfolio yet — the caller puts the returned path into the edit-form state,
+ * and the normal "Save changes" (PUT EditPortfolio) stores it.
+ * @returns {Promise<string>} root-relative path, e.g. "/ImageUploads/ali/<guid>.webp"
+ */
+export async function uploadImage(file) {
+  const formData = new FormData();
+  formData.append("file", file); // field name must match the C# parameter: IFormFile file
+
+  const response = await authFetch("/api/Portfolio/UploadImage", {
+    method: "POST",
+    body: formData, // again: no Content-Type header for FormData
+  });
+
+  if (response.status === 413) {
+    throw new ApiError("That image is too large. The limit is 3 MB.", 413);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await readError(response, "Could not upload the image."),
+      response.status,
+    );
+  }
+
+  // ASP.NET's Ok("…") sends a string as plain text, but accept a JSON
+  // string ("\"/ImageUploads/…\"") too, in case the formatter changes.
+  const body = (await response.text()).trim();
+  return body.startsWith('"') ? JSON.parse(body) : body;
+}
+
+/**
  * GET /api/Portfolio/{username}  [AllowAnonymous] — the public portfolio.
  * @returns {Promise<object | null>} the portfolio, or null if this user has none yet (404)
  */

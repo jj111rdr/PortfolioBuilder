@@ -1,5 +1,6 @@
 import SocialLinks from "../common/SocialLinks";
 import { buildContactLinks, toSafeWebUrl } from "../../utils/contactLinks";
+import { toImageSrc } from "../../utils/imageUrl";
 import "./PortfolioView.css";
 
 function joinDates(startDate, endDate) {
@@ -19,6 +20,7 @@ function ExperienceList({ items }) {
       <div className="portfolio-view__timeline">
         {items.map((item, index) => {
           const period = item.period || joinDates(item.startDate, item.endDate);
+          const image = toImageSrc(item.image); // null when there's no (valid) image
           const highlights = Array.isArray(item.highlights)
             ? item.highlights
             : item.description
@@ -35,6 +37,14 @@ function ExperienceList({ items }) {
                 <p className="portfolio-view__meta">
                   {[period, item.location].filter(Boolean).join(" · ")}
                 </p>
+              )}
+              {image && (
+                <img
+                  src={image}
+                  alt={`${item.role || "Job"} at ${item.company || "company"}`}
+                  className="portfolio-view__image portfolio-view__image--job"
+                  loading="lazy"
+                />
               )}
               {highlights.length > 0 && (
                 <ul>
@@ -62,9 +72,19 @@ function ProjectsList({ items }) {
           const technologies = item.tech || item.technologies || [];
           // The URL came from an uploaded CV, so only allow safe http(s) links.
           const link = toSafeWebUrl(item.link || item.url);
+          const image = toImageSrc(item.image);
 
           return (
             <article key={`${item.name}-${index}`}>
+              {/* Screenshot at the top of the card, above the project name. */}
+              {image && (
+                <img
+                  src={image}
+                  alt={`Screenshot of ${item.name || "the project"}`}
+                  className="portfolio-view__image portfolio-view__image--project"
+                  loading="lazy"
+                />
+              )}
               <h3>{item.name}</h3>
               {item.description && <p>{item.description}</p>}
               {technologies.length > 0 && (
@@ -179,6 +199,8 @@ export default function PortfolioView({ portfolio }) {
   const contact = content.contact ?? {};
   const contactLinks = buildContactLinks(contact);
   const emailLink = contactLinks.find((link) => link.key === "email");
+  const photo = toImageSrc(content.photo);
+  const displayName = portfolio.fullName || portfolio.username;
 
   // "View my work" jumps to Projects; if the CV had none, to Experience instead.
   const workSectionId = hasItems(content.projects)
@@ -191,9 +213,17 @@ export default function PortfolioView({ portfolio }) {
     <article className="portfolio-view">
       {/* Same layout as Junaid's own Hero, so every portfolio feels consistent. */}
       <header className="portfolio-view__hero">
-        <p className="portfolio-view__greeting">Hi, my name is</p>
-        <h1>{portfolio.fullName || portfolio.username}.</h1>
-        {portfolio.headline && <h2>{portfolio.headline}</h2>}
+        {/* Photo left of the name, like Junaid's Hero. No photo → just the text. */}
+        <div className="portfolio-view__intro">
+          {photo && (
+            <img src={photo} alt={`Photo of ${displayName}`} className="portfolio-view__photo" />
+          )}
+          <div className="portfolio-view__intro-text">
+            <p className="portfolio-view__greeting">Hi, my name is</p>
+            <h1>{displayName}.</h1>
+            {portfolio.headline && <h2>{portfolio.headline}</h2>}
+          </div>
+        </div>
         {content.bio && <p className="portfolio-view__bio">{content.bio}</p>}
 
         {contact.location && (

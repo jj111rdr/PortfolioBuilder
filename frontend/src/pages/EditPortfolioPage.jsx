@@ -11,11 +11,17 @@ import { Link, useNavigate } from "react-router";
 import AppTopBar from "../components/common/AppTopBar";
 import EditorSection from "../components/editor/EditorSection";
 import ItemListEditor from "../components/editor/ItemListEditor";
+import ImageUploadField from "../components/editor/ImageUploadField";
 import FormField from "../components/auth/FormField";
 import { getPortfolio, updatePortfolio } from "../api/portfolioApi";
 import { getStoredUsername } from "../utils/authStorage";
 import { CONTACT_FIELDS, EMPTY_ITEMS, fromDraft, toDraft } from "../utils/portfolioDraft";
 import "./EditPortfolioPage.css";
+
+// Recommended image sizes (shown as hints). 16:9 matches how the cards crop
+// the picture; 1200 px wide stays sharp on high-DPI (retina) screens.
+const PHOTO_HINT = "Best: a square photo, 600 × 600 px.";
+const WIDE_IMAGE_HINT = "Best: 1200 × 675 px (16:9, landscape).";
 
 // What each list section's cards contain. `wide` = spans both columns.
 const EXPERIENCE_FIELDS = [
@@ -27,6 +33,7 @@ const EXPERIENCE_FIELDS = [
     key: "highlights", label: "Highlights", type: "lines", wide: true, rows: 6,
     hint: "One bullet point per line.",
   },
+  { key: "image", label: "Image", type: "image", hint: WIDE_IMAGE_HINT },
 ];
 
 const PROJECT_FIELDS = [
@@ -34,6 +41,7 @@ const PROJECT_FIELDS = [
   { key: "description", label: "Description", type: "textarea", wide: true },
   { key: "technologies", label: "Technologies", type: "lines", hint: "One per line." },
   { key: "url", label: "Link (optional)", type: "text", placeholder: "github.com/you/project" },
+  { key: "image", label: "Screenshot", type: "image", hint: WIDE_IMAGE_HINT },
 ];
 
 const SKILL_FIELDS = [
@@ -56,6 +64,14 @@ export default function EditPortfolioPage() {
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  // How many images are uploading right now. While > 0, Save waits —
+  // otherwise the portfolio would be saved without the new image.
+  const [uploadCount, setUploadCount] = useState(0);
+  const uploading = uploadCount > 0;
+
+  function handleUploadingChange(isUploading) {
+    setUploadCount((count) => count + (isUploading ? 1 : -1));
+  }
 
   useEffect(() => {
     if (!username) navigate("/login", { replace: true });
@@ -139,6 +155,14 @@ export default function EditPortfolioPage() {
         {draft && (
           <form className="edit-page__form" onSubmit={handleSave}>
             <EditorSection title="Basics" description="The top of your portfolio.">
+              <ImageUploadField
+                label="Profile photo"
+                shape="circle"
+                hint={PHOTO_HINT}
+                value={draft.photo}
+                onChange={(path) => updateDraft("photo", path)}
+                onUploadingChange={handleUploadingChange}
+              />
               <FormField label="Headline" htmlFor="edit-headline" hint="e.g. Senior .NET Engineer">
                 <input
                   id="edit-headline"
@@ -185,6 +209,8 @@ export default function EditPortfolioPage() {
                 itemTitle={(job, i) => job.role || job.company || `Job ${i + 1}`}
                 addLabel="Add job"
                 onChange={(items) => updateDraft("experience", items)}
+                onUploadingChange={handleUploadingChange}
+                locked={uploading}
               />
             </EditorSection>
 
@@ -197,6 +223,8 @@ export default function EditPortfolioPage() {
                 itemTitle={(project, i) => project.name || `Project ${i + 1}`}
                 addLabel="Add project"
                 onChange={(items) => updateDraft("projects", items)}
+                onUploadingChange={handleUploadingChange}
+                locked={uploading}
               />
             </EditorSection>
 
@@ -240,8 +268,8 @@ export default function EditPortfolioPage() {
               {saveError && <p className="edit-page__alert" role="alert">{saveError}</p>}
               <div className="edit-page__footer-buttons">
                 <Link to="/build" className="btn btn--ghost">Cancel</Link>
-                <button type="submit" className="btn btn--primary" disabled={saving}>
-                  {saving ? "Saving…" : "Save changes"}
+                <button type="submit" className="btn btn--primary" disabled={saving || uploading}>
+                  {saving ? "Saving…" : uploading ? "Uploading image…" : "Save changes"}
                 </button>
               </div>
             </div>

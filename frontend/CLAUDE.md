@@ -54,7 +54,8 @@ src/
 │   ├── common/ThemeToggle, AppTopBar (logo + page links + toggle, for /build pages)
 │   ├── portfolio/PortfolioView  renders a generated portfolio (dashboard preview + public page)
 │   ├── portfolio/CvUploadForm   PDF picker + upload → onGenerated(portfolio)
-│   └── editor/EditorSection, ItemListEditor (config-driven list editor: add/remove/reorder)
+│   └── editor/EditorSection, ItemListEditor (config-driven list editor: add/remove/reorder),
+│       ImageUploadField (one optional image: preview + upload-on-select)
 ├── pages/           ← one component per ROUTE
 │   ├── HomePage.jsx            "/"        — Junaid's portfolio (composes the sections)
 │   ├── LoginPage.jsx           "/login"
@@ -67,10 +68,12 @@ src/
 │   ├── apiClient.js     authFetch() (Bearer token + auto refresh on 401, shared in-flight
 │   │                    refresh), ApiError, SessionExpiredError
 │   ├── authApi.js       loginUser / registerUser / refreshTokens
-│   └── portfolioApi.js  generatePortfolioFromCv / getPortfolio (null on 404) / updatePortfolio
+│   └── portfolioApi.js  generatePortfolioFromCv / getPortfolio (null on 404) / updatePortfolio /
+│                        uploadImage
 ├── utils/authStorage.js  session in sessionStorage {accessToken, refreshToken, username, userId}
 ├── utils/jwt.js          reads (not verifies) the JWT payload → userId for /refresh-token
 ├── utils/portfolioDraft.js toDraft()/fromDraft(): portfolio JSON ⇄ edit-form state
+├── utils/imageUrl.js     toImageSrc(): validated stored image path → backend URL for <img>
 ├── utils/signupValidation.js ← client-side mirror of backend sign-up rules (UX only)
 ├── styles/theme.css ← DESIGN TOKENS (colors, fonts, radii). Change the theme HERE, one place.
 ├── App.jsx          ← route table (<Routes>): URL → page
@@ -179,7 +182,17 @@ no destructive controls at all. The admin edits his OWN portfolio in code (`src/
 /admin top bar has only "Junaid's portfolio" (→ `/`) and "Log out" — no edit link.
 This is a free community site — the admin view is purely informational.
 
-## Image uploads (TO BUILD) 🔜
+## Image uploads ✅ BUILT (spec kept below for reference)
+
+How it's built: `components/editor/ImageUploadField` (preview + Upload/Replace/Remove, uploads on
+select, calls the LATEST onChange when the upload finishes). `ItemListEditor` has an `"image"` field
+type; while any upload runs, the edit page disables Save and the list's reorder/remove/add.
+`utils/imageUrl.js` `toImageSrc(path)` prepends `API_BASE` and ACCEPTS ONLY the upload endpoint's
+path shape (`/Folder/user/file.jpg|png|webp`) — the JSON is user-controlled, so never render a raw
+`photo`/`image` value. Hints: profile photo **600 × 600 px**; experience/project **1200 × 675 px
+(16:9)** — cards crop to 16:9. Photo renders left of the name (same sizes as `.hero__photo`),
+project screenshot at the top of its card above the name, job image under the dates.
+Removing an image only clears the path; the file stays on the server (no delete endpoint yet).
 
 Users can optionally add **1 profile photo**, **1 image per experience**, and **1 image per project**
 (exactly one each — a single string field, not an array). Images are OPTIONAL.
