@@ -10,7 +10,7 @@
             {".webp", "image/webp" }
         };
         private const long MaxFileSize = 3 * 1024 * 1024; // 3 MB
-        public async Task<string> UploadImageAsync(IFormFile file)
+        public async Task<string> UploadImageAsync(IFormFile file, string username)
         {
             if(file == null || file.Length == 0)
             {
@@ -28,7 +28,7 @@
             }
 
             var uploadsFolderPath = configuration["ImageUploadPath:BaseUrl"] ?? "ImageUploads";
-            var uploadsFolder = Path.Combine(environment.WebRootPath, uploadsFolderPath);
+            var uploadsFolder = Path.Combine(environment.WebRootPath, uploadsFolderPath, username);
             Directory.CreateDirectory(uploadsFolder);
 
             var fileName = $"{Guid.NewGuid()}{extension}";
@@ -38,7 +38,7 @@
                 await file.CopyToAsync(stream);
             }
 
-            var fullFilePath = $"/{uploadsFolderPath}/{fileName}".Replace("\\", "/");
+            var fullFilePath = $"/{uploadsFolderPath}/{username}/{fileName}".Replace("\\", "/");
             return fullFilePath;
         }
     }

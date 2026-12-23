@@ -130,9 +130,14 @@ public class PortfolioController(
     [RequestSizeLimit(3 * 1024 * 1024)] // 3 MB cap on the upload
     public async Task<IActionResult> UploadImage(IFormFile file)
     {
+        var username = User.Identity?.Name;
+        if(string.IsNullOrEmpty(username))
+        {
+            return Unauthorized("No username found in token.");
+        }
         try
         {
-            var imageUrl = await uploadImageService.UploadImageAsync(file);
+            var imageUrl = await uploadImageService.UploadImageAsync(file,username);
             return Ok(imageUrl);
         }
         catch (ArgumentException ex)

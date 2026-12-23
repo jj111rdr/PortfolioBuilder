@@ -13,6 +13,12 @@ appsettings.Development.json
 ## Logs
 *.log
 
+## Postman (local dev convenience, not part of the project)
+*.postman_collection.json
+
+## User-uploaded images (runtime data, created on disk at upload time — not source)
+wwwroot/ImageUploads/
+
 ## OS
 .DS_Store
 Thumbs.db
