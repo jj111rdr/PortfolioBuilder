@@ -1,6 +1,6 @@
 ﻿namespace Portfolio_Builder.Services
 {
-    public class UploadImageService(IWebHostEnvironment environment, IConfiguration configuration) : IUploadImageService
+    public class HandleImageService(IWebHostEnvironment environment, IConfiguration configuration) : IHandleImagesService
     {
         private readonly Dictionary<string, string> _allowedExtensions = new()
         {
@@ -40,6 +40,26 @@
 
             var fullFilePath = $"/{uploadsFolderPath}/{username}/{fileName}".Replace("\\", "/");
             return fullFilePath;
+        }
+
+        public Task DeleteImageAsync(string imageUrl, string username)
+        {
+            if(string.IsNullOrEmpty(imageUrl))
+            {
+                throw new ArgumentException("Image URL is null or empty.");
+            }
+            var imageFileName = Path.GetFileName(imageUrl);
+            if(string.IsNullOrEmpty(imageFileName) || imageFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new ArgumentException("Invalid image reference.");
+            }
+            var uploadsFolderPath = configuration["ImageUploadPath:BaseUrl"] ?? "ImageUploads";
+            var imageLocation = Path.Combine(environment.WebRootPath, uploadsFolderPath, username, imageFileName);
+            if (File.Exists(imageLocation))
+            {
+                File.Delete(imageLocation);
+            }
+            return Task.CompletedTask;
         }
     }
 }

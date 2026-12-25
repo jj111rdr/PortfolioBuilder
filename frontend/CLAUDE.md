@@ -192,7 +192,11 @@ path shape (`/Folder/user/file.jpg|png|webp`) — the JSON is user-controlled, s
 `photo`/`image` value. Hints: profile photo **600 × 600 px**; experience/project **1200 × 675 px
 (16:9)** — cards crop to 16:9. Photo renders left of the name (same sizes as `.hero__photo`),
 project screenshot at the top of its card above the name, job image under the dates.
-Removing an image only clears the path; the file stays on the server (no delete endpoint yet).
+Removing/replacing an image currently only changes the path in the JSON; the old file stays on disk.
+**A delete endpoint now exists** — `DELETE /api/Portfolio/DeleteImage?imageUrl=<stored url>` (`[Authorize]`,
+idempotent, confined to the caller's own folder). Optional enhancement: on Remove/Replace, also call it
+(via an `deleteImage(url)` in `portfolioApi.js`) to clean up the orphaned file. Not required — the image
+disappears from the portfolio either way — but it frees server storage.
 
 Users can optionally add **1 profile photo**, **1 image per experience**, and **1 image per project**
 (exactly one each — a single string field, not an array). Images are OPTIONAL.
@@ -224,11 +228,39 @@ base URL constant the api modules already use. `<img>` loads cross-origin fine �
 **Rendering (public + dashboard views, `PortfolioView.jsx`):** if `content.photo` exists, show it
 (prepend `API_BASE`); likewise each experience/project `image`. All optional — render nothing if absent.
 
-**Known limitation to surface in the UI:** re-uploading a CV **regenerates and overwrites the portfolio**,
-which currently **clears photo + images**. Until the backend preserves them, warn the user before
-re-upload (e.g. "Re-uploading your CV will replace your current portfolio, including images").
+**Re-uploading a CV regenerates/overwrites the portfolio.** The backend now **preserves `content.photo`**
+across regeneration, but **per-item images** (`experience[i].image`, `projects[i].image`) still reset
+(those items change). Warn the user before re-upload (e.g. "Re-uploading your CV will rebuild your
+portfolio; your profile photo is kept but project/experience images will be cleared").
 
 **Constraint:** images are optional and purely cosmetic — don't block save or CV-generation on them.
+
+## Password reset (TO BUILD) 🔜
+
+Two public (no-auth) pages + a link on the Login page.
+
+**1. "Forgot password?" — link on the Login page → `/forgot-password` page.**
+- A single email input + submit.
+- `POST /api/Authentication/forgot-password` with `{ email }` (no auth header).
+- **Always show the same success message** regardless of the response: e.g. *"If an account with that
+  email exists, we've sent a password reset link. Check your inbox (and spam)."* The backend
+  deliberately returns the same generic 200 either way (anti-enumeration) — don't reveal whether the
+  email was found.
+
+**2. Reset page → `/reset-password` (the emailed link points here).**
+- **Read the `token` from the URL query string** — this is the key detail. The emailed link is
+  `http://localhost:5173/reset-password?token=<token>`. Grab it with
+  `const [params] = useSearchParams(); const token = params.get('token');` (React Router).
+- Show a new-password field (+ confirm). On submit:
+  `POST /api/Authentication/reset-password` with `{ token, newPassword }` (no auth header).
+- **On 200:** show success + send the user to `/login`.
+- **On 400:** show the returned plain-text error (invalid/expired token, or password too weak/common —
+  same strength rules as signup: 8+ chars, upper/lower/digit/special).
+- If there's no `token` in the URL, show an error ("invalid reset link") instead of the form.
+- After a successful reset the user's old sessions are revoked server-side — they just log in fresh.
+
+**API module:** add `forgotPassword(email)` and `resetPassword(token, newPassword)` to
+`src/api/*` — both are plain `fetch` (no token needed), POST JSON.
 
 ## Teaching note
 Junaid is learning JS/React from near-zero. Explain new concepts (hooks, props, state, fetch,

@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 
 namespace Portfolio_Builder.Services;
 
-public class AuthenticationService(AppDbContext context, IConfiguration configuration, IHttpClientFactory httpClientFactory) : IAuthenticationService
+public class AuthenticationService(AppDbContext context, IConfiguration configuration, IHttpClientFactory httpClientFactory, IEmailSender emailSender) : IAuthenticationService
 {
     // ONE instance, shared by every method in this class.
     private static readonly PasswordHasher<User> PasswordHasher = new();
@@ -191,5 +191,92 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
             // If the API call fails, we assume the password is not compromised.
             return false;
         }
+    }
+
+    // STEP 1 — the user asks for a reset link.
+    // SECURITY: we return no success/failure signal to the caller here. The
+    // controller always sends the same generic response whether or not the email
+    // exists, so an attacker can't use this endpoint to discover which emails are
+    // registered (account enumeration).
+    public async Task ForgotPasswordAsync(string email)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Email == email);
+        if (user is null)
+        {
+            return; // unknown email: do nothing, say nothing
+        }
+
+        // A long random token. This PLAINTEXT value goes in the email link; only
+        // its HASH is stored, so a leaked DB can't be used to reset anyone.
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        user.PasswordResetTokenHash = Sha256Hex(token);
+
+        var lifetimeMinutes = configuration.GetValue<int>("PasswordReset:TokenLifetimeMinutes");
+        user.PasswordResetTokenExpiry = DateTime.UtcNow.AddMinutes(lifetimeMinutes > 0 ? lifetimeMinutes : 15);
+        await context.SaveChangesAsync();
+
+        var resetUrlBase = configuration.GetValue<string>("PasswordReset:ResetUrlBase");
+        var resetLink = $"{resetUrlBase}?token={token}";
+
+        var body = $"""
+            <p>Hi {user.FirstName},</p>
+            <p>We received a request to reset your Portfolio Builder password.
+            Click the link below to choose a new one:</p>
+            <p><a href="{resetLink}">Reset my password</a></p>
+            <p>If the link above doesn't open, copy and paste this URL into your browser:</p>
+            <p>{resetLink}</p>
+            <p>This link expires in {(lifetimeMinutes > 0 ? lifetimeMinutes : 15)} minutes and can be used once.
+            If you didn't request this, you can safely ignore this email.</p>
+            """;
+
+        await emailSender.SendAsync(user.Email, "Reset your Portfolio Builder password", body);
+    }
+
+    // STEP 2 — the user submits the token + a new password.
+    public async Task<(bool Succeeded, string? Error)> ResetPasswordAsync(string token, string newPassword)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return (false, "Invalid or expired reset token.");
+        }
+
+        // Hash the incoming token and look it up — we never store or compare plaintext.
+        var tokenHash = Sha256Hex(token);
+        var user = await context.Users.FirstOrDefaultAsync(u => u.PasswordResetTokenHash == tokenHash);
+        if (user is null || user.PasswordResetTokenExpiry is null || user.PasswordResetTokenExpiry < DateTime.UtcNow)
+        {
+            return (false, "Invalid or expired reset token.");
+        }
+
+        // Same strength + breach checks as registration — don't let a reset set a weak password.
+        if (!IsValidPassword(newPassword))
+        {
+            return (false, "Password must be at least 8 characters long and contain an uppercase, a lowercase, a digit, and a special character.");
+        }
+        if (await IsPasswordCompromisedAsync(newPassword))
+        {
+            return (false, "This is a very common password. Please choose a different password.");
+        }
+
+        user.PasswordHash = PasswordHasher.HashPassword(user, newPassword);
+
+        // Single-use: burn the token so the same link can't reset twice.
+        user.PasswordResetTokenHash = null;
+        user.PasswordResetTokenExpiry = null;
+
+        // Revoke any existing session: if an attacker was logged in, this kicks them out.
+        user.RefreshToken = null;
+        user.RefreshTokenExpireTime = null;
+
+        await context.SaveChangesAsync();
+        return (true, null);
+    }
+
+    // Fast hash for a HIGH-ENTROPY random token. (Passwords use slow PBKDF2 via
+    // PasswordHasher; a 256-bit random token can't be brute-forced, so SHA-256 is right.)
+    private static string Sha256Hex(string input)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+        return Convert.ToHexString(bytes);
     }
 }

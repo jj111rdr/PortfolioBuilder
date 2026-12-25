@@ -24,8 +24,9 @@ builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IPortfolioService, PortfolioService>();
 builder.Services.AddSingleton<IPdfTextExtractor, PdfTextExtractor>(); // stateless
 builder.Services.AddSingleton<ICvParsingService, CvParsingService>(); // holds a reusable ChatClient
-builder.Services.AddSingleton<IUploadImageService, UploadImageService>();
+builder.Services.AddSingleton<IHandleImagesService, HandleImageService>();
 builder.Services.AddScoped<IAdminUserService, AdminUserService>();
+builder.Services.AddSingleton<IEmailSender, EmailSender>(); // stateless SMTP sender
 builder.Services.AddHttpClient();
 
 // CORS — browsers block cross-origin calls by default, so the React dev server

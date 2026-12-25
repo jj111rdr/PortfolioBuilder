@@ -56,6 +56,20 @@ model is scaffolded from the DB — NOT code-first migrations).
 - **Registration validation:** unique username & email (case-insensitive), GitHub-style username
   format, password strength (8+ chars, upper/lower/digit/special), future-DOB rejection, and a
   **Have-I-Been-Pwned** k-anonymity check for compromised passwords (fails open if HIBP is down).
+- **Password reset (email-based)**, fully working:
+  - `POST /api/Authentication/forgot-password` `{ email }` — `[AllowAnonymous]`. Always returns the
+    same generic 200 (**anti-enumeration** — never reveals whether the email exists). If it does,
+    emails a reset link.
+  - `POST /api/Authentication/reset-password` `{ token, newPassword }` — `[AllowAnonymous]`. Validates
+    the token + expiry, reuses the strength + HIBP checks, sets the new password, **burns the token**
+    (single-use), and **revokes refresh tokens**.
+  - **Token:** 256-bit random, emailed in plaintext inside the link; only its **SHA-256 hash** +
+    expiry are stored on `Users` (`PasswordResetTokenHash`, `PasswordResetTokenExpiry`). 15-min
+    lifetime (`PasswordReset:TokenLifetimeMinutes`). SHA-256 (fast) is correct here because the token
+    is high-entropy — unlike passwords, which use slow PBKDF2.
+  - **Email:** `IEmailSender`/`EmailSender` via **MailKit** over Gmail SMTP (STARTTLS:587). Non-secret
+    `Email:*` (host/port/from) in `appsettings.json`; `Email:SmtpUser`/`SmtpPassword` (Gmail **App
+    Password**) in `appsettings.Development.json` (gitignored). Provider-swappable by design.
 
 - **Portfolio APIs**, fully working (`PortfolioController` → `PortfolioService`):
   - `POST /api/Portfolio/CreatePortfolio` — `[Authorize]`, creates the user's portfolio row
@@ -65,6 +79,16 @@ model is scaffolded from the DB — NOT code-first migrations).
   - `PUT  /api/Portfolio/EditPortfolio` — `[Authorize]`, edits `Headline` + `Content`.
     **IDOR-proof** (username from JWT).
   - `POST /api/Portfolio/GenerateFromCv` — `[Authorize]`, the CV→AI feature (see below).
+  - `POST   /api/Portfolio/UploadImage` — `[Authorize]`, multipart `file`. Validates type
+    (jpg/jpeg/png/webp by extension **and** content-type) + 3 MB cap, GUID filename, stores under
+    `wwwroot/ImageUploads/<username>/`, returns the public URL (root-relative, e.g.
+    `/ImageUploads/<username>/<guid>.jpg`). username from JWT.
+  - `DELETE /api/Portfolio/DeleteImage?imageUrl=` — `[Authorize]`. Deletes one of the caller's OWN
+    images: folder derived from the **JWT username** (not the request) and only `Path.GetFileName` of
+    the input is used (kills IDOR + path traversal). Idempotent (missing file → still 204).
+  - `IHandleImagesService`/`HandleImageService` is pure file storage (no DB, no Portfolio ID). Image
+    URLs are stored inside the portfolio `Content` JSON via `EditPortfolio` (`photo`,
+    `experience[i].image`, `projects[i].image`). Re-running CV generation **preserves `photo`**.
 - **CV → AI generation pipeline**, fully working:
   - Pipeline: upload PDF → **PdfPig** extracts text → **Groq** LLM → **validate + normalize**
     JSON → save to `Portfolios.Content` (+ `Headline` lifted into its own column).
@@ -79,15 +103,22 @@ model is scaffolded from the DB — NOT code-first migrations).
 - **CORS**, configured for the frontend: a `"DevCors"` policy in `Program.cs` allows the Vite dev
   server (`http://localhost:5173`) to call the API. `app.UseCors()` runs before auth. Add production
   origins here later.
+- **Admin users API**, working (`AdminUserController` → `IAdminUserService`/`AdminUserService`):
+  `GET /api/AdminUser/get-users` — `[Authorize(Roles = "admin")]`. Projects users (role `user`) to
+  `UsersListDto` ({ TotalUsers, Users[] }) with `UserDetailsDto` — **DTOs only**, never the raw `User`
+  entity. `PortfolioLink` via a `!= null ? ... : null` ternary (expression trees forbid `?.`).
 
 ### What's NEXT (backend) 🔜 — CURRENT FOCUS: Frontend (build-your-own flow)
+The backend is essentially feature-complete for v1. Remaining work:
 1. **Frontend** (React 19 + Vite, `/frontend`) — register → login → upload CV → view/edit the
-   generated portfolio → save, wired to the auth + portfolio APIs. **Claude builds the frontend**
-   (see `frontend/CLAUDE.md`). Backend is ready for it.
-2. **`UsersController` + `UserService`** — admin-only `GET /api/Users` returning
-   `{ Username, FullName, PortfolioLink }` for the admin table. Needs a **`UserResponseDto`**
-   (never return the raw `User` entity — it exposes `PasswordHash`/`RefreshToken`).
-3. **Image uploads** — profile picture + per-project screenshots (the shared upload mechanism below).
+   generated portfolio → save, plus the image-upload UI and the forgot/reset-password pages, wired to
+   the auth + portfolio APIs. **Claude builds the frontend** (see `frontend/CLAUDE.md`).
+2. **Hardening (later, pre-production):** move JWT tokens to httpOnly cookies (see frontend notes),
+   rate-limit `forgot-password`, swap `Console.WriteLine` logging for `ILogger`, move storage to
+   Cloudflare R2, and move remaining secrets to env vars.
+
+**DONE this round:** admin users API, image upload + delete (per-user folders), email-based
+password reset.
 
 ### AI/LLM decision (researched Dec 2026)
 - **Provider: Groq** (free tier, no card) running **`gpt-oss-120b`** (currently; `gpt-oss-20b` also

@@ -11,7 +11,7 @@ namespace Portfolio_Builder.Controllers;
 public class PortfolioController(
     IPortfolioService portfolioService,
     IPdfTextExtractor pdfTextExtractor,
-    IUploadImageService uploadImageService) : ControllerBase
+    IHandleImagesService handleImageService) : ControllerBase
 {
     // Create the logged-in user's portfolio. The username comes from the JWT
     // (set as ClaimTypes.Name when the token was issued) — NOT from the body,
@@ -137,8 +137,27 @@ public class PortfolioController(
         }
         try
         {
-            var imageUrl = await uploadImageService.UploadImageAsync(file,username);
+            var imageUrl = await handleImageService.UploadImageAsync(file,username);
             return Ok(imageUrl);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+    [Authorize]
+    [HttpDelete("DeleteImage")]
+    public async Task<IActionResult> DeleteImage(string imageUrl)
+    {
+        var username = User.Identity?.Name;
+        if (string.IsNullOrEmpty(username))
+        {
+            return Unauthorized("No username found in token.");
+        }
+        try
+        {
+            await handleImageService.DeleteImageAsync(imageUrl, username);
+            return NoContent();
         }
         catch (ArgumentException ex)
         {
