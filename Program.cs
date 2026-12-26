@@ -31,8 +31,7 @@ builder.Services.AddHttpClient();
 
 // CORS — browsers block cross-origin calls by default, so the React dev server
 // (a different origin: http://localhost:5173) can't call this API (https://localhost:7036)
-// until we explicitly allow it. JWT travels in the Authorization header (not cookies),
-// so we don't need AllowCredentials. Add more origins here as needed.
+// until we explicitly allow it.
 const string DevCorsPolicy = "DevCors";
 builder.Services.AddCors(options =>
 {
@@ -53,6 +52,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             ValidIssuer = builder.Configuration["AppSettings:Issuer"],
             ValidAudience = builder.Configuration["AppSettings:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["AppSettings:Token"]!))
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                if (context.Request.Cookies.TryGetValue("access_token", out var token))
+                {
+                    context.Token = token;
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 

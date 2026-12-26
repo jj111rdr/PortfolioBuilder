@@ -61,30 +61,52 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
 
         newUser.PasswordHash = PasswordHasher.HashPassword(newUser, createUserDto.Password);
 
+        // New accounts start UNCONFIRMED; we email a confirmation link and block
+        // login until they click it.
+        newUser.EmailConfirmed = false;
+        var (confirmToken, confirmHash) = GenerateToken();
+        newUser.EmailConfirmationTokenHash = confirmHash;
+        var confirmLifetimeHours = configuration.GetValue<int>("EmailConfirmation:TokenLifetimeHours");
+        newUser.EmailConfirmationTokenExpiry = DateTime.UtcNow.AddHours(confirmLifetimeHours > 0 ? confirmLifetimeHours : 24);
+
         context.Users.Add(newUser);
         await context.SaveChangesAsync();
 
+        // Send AFTER saving. If the email send fails, the account still exists
+        // (unconfirmed) and the user can use "resend confirmation" — so don't fail
+        // registration over an SMTP hiccup.
+        try
+        {
+            await SendConfirmationEmailAsync(newUser, confirmToken);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Confirmation email failed for {newUser.Email}: {ex.Message}");
+        }
+
         return CreateUserResultDto.Success(newUser);
     }
-    public async Task<TokenResponseDto?> AuthenticateAndLoginUserAsync(LoginUserDto loginUserDto)
+    public async Task<(LoginOutcome Outcome, TokenResponseDto? Tokens)> AuthenticateAndLoginUserAsync(LoginUserDto loginUserDto)
     {
         var user = await context.Users.FirstOrDefaultAsync(u => u.Username == loginUserDto.Username);
-        if (user is null)
+        if (user is null
+            || PasswordHasher.VerifyHashedPassword(user, user.PasswordHash, loginUserDto.Password) == PasswordVerificationResult.Failed)
         {
-            return null;
+            return (LoginOutcome.InvalidCredentials, null);
         }
-        if(PasswordHasher.VerifyHashedPassword(user, user.PasswordHash, loginUserDto.Password) == PasswordVerificationResult.Failed)
+        // Block login until the user has confirmed their email address.
+        if (!user.EmailConfirmed)
         {
-            return null;
+            return (LoginOutcome.EmailNotConfirmed, null);
         }
         var token = CreateToken(user);
         var refreshToken = await GenerateAndSaveRefreshToken(user);
-        TokenResponseDto tokenResponse = new TokenResponseDto 
-        { 
-            AccessToken = token, 
-            RefreshToken = refreshToken 
+        var tokenResponse = new TokenResponseDto
+        {
+            AccessToken = token,
+            RefreshToken = refreshToken
         };
-        return tokenResponse;
+        return (LoginOutcome.Success, tokenResponse);
     }
     string CreateToken(User user)
     {
@@ -126,22 +148,6 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
             randomNumberGenerated.GetBytes(randomNumber);
             return Convert.ToBase64String(randomNumber);
         }
-    }
-
-    public async Task<TokenResponseDto?> ValidateAndRegenerateRefreshTokenAsync(RefreshTokenRequestDto refreshTokenRequestDto)
-    {
-        var user = await context.Users.FindAsync(refreshTokenRequestDto.UserId);
-        if (user is null || user.RefreshToken != refreshTokenRequestDto.RefreshToken || user.RefreshTokenExpireTime < DateTime.UtcNow)
-        {
-            return null;
-        }
-        var token = CreateToken(user);
-        var newRefreshToken = await GenerateAndSaveRefreshToken(user);
-        return new TokenResponseDto
-        {
-            AccessToken = token,
-            RefreshToken = newRefreshToken
-        };
     }
     private static bool IsValidPassword(string password)
     {
@@ -272,11 +278,99 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
         return (true, null);
     }
 
+    // Confirm an email address from the token in the registration email.
+    public async Task<bool> ConfirmEmailAsync(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+        var tokenHash = Sha256Hex(token);
+        var user = await context.Users.FirstOrDefaultAsync(u => u.EmailConfirmationTokenHash == tokenHash);
+        if (user is null || user.EmailConfirmationTokenExpiry is null || user.EmailConfirmationTokenExpiry < DateTime.UtcNow)
+        {
+            return false;
+        }
+
+        user.EmailConfirmed = true;
+        user.EmailConfirmationTokenHash = null;     // single-use
+        user.EmailConfirmationTokenExpiry = null;
+        await context.SaveChangesAsync();
+        return true;
+    }
+
+    // Re-send the confirmation email. Same generic-response rule as forgot-password:
+    // we reveal nothing about whether the email exists or is already confirmed.
+    public async Task ResendConfirmationAsync(string email)
+    {
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Email == email);
+        if (user is null || user.EmailConfirmed)
+        {
+            return;
+        }
+
+        var (confirmToken, confirmHash) = GenerateToken();
+        user.EmailConfirmationTokenHash = confirmHash;
+        var confirmLifetimeHours = configuration.GetValue<int>("EmailConfirmation:TokenLifetimeHours");
+        user.EmailConfirmationTokenExpiry = DateTime.UtcNow.AddHours(confirmLifetimeHours > 0 ? confirmLifetimeHours : 24);
+        await context.SaveChangesAsync();
+
+        await SendConfirmationEmailAsync(user, confirmToken);
+    }
+
+    private async Task SendConfirmationEmailAsync(User user, string token)
+    {
+        var confirmUrlBase = configuration.GetValue<string>("EmailConfirmation:ConfirmUrlBase");
+        var confirmLink = $"{confirmUrlBase}?token={token}";
+
+        var body = $"""
+            <p>Hi {user.FirstName},</p>
+            <p>Welcome to Portfolio Builder! Please confirm your email address to activate your account:</p>
+            <p><a href="{confirmLink}">Confirm my email</a></p>
+            <p>If the link above doesn't open, copy and paste this URL into your browser:</p>
+            <p>{confirmLink}</p>
+            <p><strong>If you did not create this account, someone may have used your email address by mistake.
+            You can safely ignore this email, and we recommend reviewing the security of your email account.</strong></p>
+            """;
+
+        await emailSender.SendAsync(user.Email, "Confirm your Portfolio Builder email", body);
+    }
+    public async Task<TokenResponseDto?> ValidateAndRegenerateRefreshTokenAsync(string refreshToken)
+    {
+        if (string.IsNullOrEmpty(refreshToken)) return null;
+
+        var user = await context.Users.FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
+        if (user is null || user.RefreshTokenExpireTime < DateTime.UtcNow) return null;
+
+        var token = CreateToken(user);
+        var newRefreshToken = await GenerateAndSaveRefreshToken(user);
+        return new TokenResponseDto { AccessToken = token, RefreshToken = newRefreshToken };
+    }
+
+    public async Task LogoutAsync(string refreshToken)
+    {
+        if (string.IsNullOrEmpty(refreshToken)) return;
+
+        var user = await context.Users.FirstOrDefaultAsync(u => u.RefreshToken == refreshToken);
+        if (user is null) return;
+
+        user.RefreshToken = null;              // revoke server-side
+        user.RefreshTokenExpireTime = null;
+        await context.SaveChangesAsync();
+    }
     // Fast hash for a HIGH-ENTROPY random token. (Passwords use slow PBKDF2 via
     // PasswordHasher; a 256-bit random token can't be brute-forced, so SHA-256 is right.)
     private static string Sha256Hex(string input)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
         return Convert.ToHexString(bytes);
+    }
+
+    // One place that makes a reset/confirmation token: a 256-bit random value (the
+    // plaintext goes in the email) and its SHA-256 hash (what we store).
+    private static (string Token, string Hash) GenerateToken()
+    {
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        return (token, Sha256Hex(token));
     }
 }

@@ -33,5 +33,11 @@ public partial class User
 
     public DateTime? PasswordResetTokenExpiry { get; set; }
 
+    public bool EmailConfirmed { get; set; }
+
+    public string? EmailConfirmationTokenHash { get; set; }
+
+    public DateTime? EmailConfirmationTokenExpiry { get; set; }
+
     public virtual Portfolio? Portfolio { get; set; }
 }
