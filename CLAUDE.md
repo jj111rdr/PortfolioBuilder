@@ -44,14 +44,39 @@ The backend is **.NET 10**, built **database-first** (SQL scripts define the sch
 model is scaffolded from the DB — NOT code-first migrations).
 
 ### What's DONE ✅
-- **Authentication module**, fully working:
-  - `POST /api/Authentication/create-user` — register (with validation, see below)
-  - `POST /api/Authentication/login` — returns `{ accessToken, refreshToken }`
-  - `POST /api/Authentication/refresh-token` — rotates tokens
-  - `GET  /api/Authentication/Authenticated` — `[Authorize]` test endpoint
-  - `GET  /api/Authentication/Admin` — `[Authorize(Roles = "admin")]` test endpoint
+- **Authentication module**, fully working — **cookie-based** (tokens never reach JavaScript):
+  - `POST /api/Authentication/create-user` — register (validation below). Account starts
+    **unconfirmed**; a confirmation email is sent.
+  - `POST /api/Authentication/login` — sets `access_token` + `refresh_token` **httpOnly cookies**;
+    body is only `{ username }`. **401** = bad credentials, **403** = email not confirmed.
+  - `POST /api/Authentication/refresh-token` — no body; reads the `refresh_token` cookie, rotates
+    both cookies, returns empty 200 (401 + cookies cleared if invalid). User is found **by token**.
+  - `POST /api/Authentication/logout` — revokes the refresh token in the DB + clears the cookies.
+  - `GET  /api/Authentication/me` — `[Authorize]`, returns `{ username, role }` (the SPA can't decode
+    the token any more, so this is how it learns who is logged in).
+  - `GET  /api/Authentication/csrf` — issues the CSRF tokens (see CSRF below).
+  - `POST /api/Authentication/confirm-email` `{ token }` / `POST .../resend-confirmation` `{ email }`.
+  - `GET  /api/Authentication/authenticated` and `/admin` — test endpoints.
 - **JWT** access tokens (15 min) + **refresh tokens** (1 day, stored in DB, rotated on use).
   Signing: HMAC-SHA256, key/issuer/audience in `appsettings.json` under `AppSettings`.
+  The JWT middleware reads the token from the `access_token` cookie via `JwtBearerEvents.OnMessageReceived`.
+- **Auth cookies:** `HttpOnly; Secure; SameSite=Strict`. `access_token` at `Path=/`;
+  `refresh_token` scoped to `Path=/api/Authentication` (sent only on auth calls). Cookie paths are
+  **case-sensitive** — clients must call `/api/Authentication/...` with that exact casing, or the
+  refresh cookie isn't attached. Deleting a cookie requires the **same Path** it was set with.
+- **CSRF protection (ASP.NET Antiforgery, two-token pattern):** `GET /csrf` sets a hidden httpOnly
+  `Antiforgery` cookie (cookie token) **and** a JS-readable `XSRF-TOKEN` cookie holding the **request
+  token**. Clients echo `XSRF-TOKEN` in the `X-XSRF-TOKEN` header. A middleware in `Program.cs`
+  validates POST/PUT/DELETE/PATCH, exempting "bootstrap" routes (login, create-user, refresh-token,
+  forgot/reset-password, confirm-email, resend-confirmation, **logout**) — case-insensitive match.
+  Tokens are bound to the logged-in user: fetch `/csrf` **after** login.
+- **Same-origin by design:** in dev the Vite proxy forwards `/api` (and `/ImageUploads`) to the
+  backend, so the browser only talks to `localhost:5173`. **CORS has been removed** — it isn't needed
+  same-origin, and avoiding it lets cookies be `SameSite=Strict`.
+- **Email confirmation**, fully working: new accounts have `EmailConfirmed = false`; a 24h token
+  (`EmailConfirmation:TokenLifetimeHours`, hashed like the reset token) is emailed as a link to
+  `EmailConfirmation:ConfirmUrlBase?token=...`; login is **blocked (403)** until confirmed; resend is
+  anti-enumeration. Migration 06 marked all pre-existing users as confirmed.
 - **Password hashing:** `PasswordHasher<User>` (ASP.NET Identity, PBKDF2).
 - **Registration validation:** unique username & email (case-insensitive), GitHub-style username
   format, password strength (8+ chars, upper/lower/digit/special), future-DOB rejection, and a
@@ -100,9 +125,6 @@ model is scaffolded from the DB — NOT code-first migrations).
     single string — so the frontend renders them as separate bullet lines. Anti-merge prompt rules
     enforce one array element per job (prevents the model stuffing two jobs into one object).
   - **Model:** uses **`gpt-oss-120b`** (bumped from 20b — better at nested-array structure).
-- **CORS**, configured for the frontend: a `"DevCors"` policy in `Program.cs` allows the Vite dev
-  server (`http://localhost:5173`) to call the API. `app.UseCors()` runs before auth. Add production
-  origins here later.
 - **Admin users API**, working (`AdminUserController` → `IAdminUserService`/`AdminUserService`):
   `GET /api/AdminUser/get-users` — `[Authorize(Roles = "admin")]`. Projects users (role `user`) to
   `UsersListDto` ({ TotalUsers, Users[] }) with `UserDetailsDto` — **DTOs only**, never the raw `User`
@@ -110,15 +132,21 @@ model is scaffolded from the DB — NOT code-first migrations).
 
 ### What's NEXT (backend) 🔜 — CURRENT FOCUS: Frontend (build-your-own flow)
 The backend is essentially feature-complete for v1. Remaining work:
-1. **Frontend** (React 19 + Vite, `/frontend`) — register → login → upload CV → view/edit the
-   generated portfolio → save, plus the image-upload UI and the forgot/reset-password pages, wired to
-   the auth + portfolio APIs. **Claude builds the frontend** (see `frontend/CLAUDE.md`).
-2. **Hardening (later, pre-production):** move JWT tokens to httpOnly cookies (see frontend notes),
-   rate-limit `forgot-password`, swap `Console.WriteLine` logging for `ILogger`, move storage to
-   Cloudflare R2, and move remaining secrets to env vars.
+1. **Frontend** (React 19 + Vite, `/frontend`) — the big one now: migrate the SPA to **cookie auth +
+   CSRF** (same-origin proxy, drop token storage, `/me`, `/csrf`, `X-XSRF-TOKEN` header), then build
+   the **email-confirmation** and **forgot/reset-password** pages. **Claude builds the frontend** —
+   the full spec is in `frontend/CLAUDE.md`.
+2. **Hardening (later, pre-production):** rate-limit `forgot-password` / `resend-confirmation` /
+   `login`, swap `Console.WriteLine` logging for `ILogger`, move storage to Cloudflare R2, move
+   remaining secrets (JWT key, connection string, SMTP) to env vars, and point the `*UrlBase` configs
+   at the real domain.
 
-**DONE this round:** admin users API, image upload + delete (per-user folders), email-based
-password reset.
+**DONE recently:** admin users API, image upload + delete (per-user folders), email-based password
+reset, email confirmation (login blocked until confirmed), httpOnly-cookie auth, CSRF protection.
+
+**Testing:** a Postman collection (`PortfolioBuilder.postman_collection.json`, gitignored) covers every
+endpoint; it relies on Postman's cookie jar. For its CSRF pre-request script to work, `localhost` must
+be in Postman's **Cookies → Domains Allowlist**.
 
 ### AI/LLM decision (researched Dec 2026)
 - **Provider: Groq** (free tier, no card) running **`gpt-oss-120b`** (currently; `gpt-oss-20b` also
@@ -163,13 +191,21 @@ password reset.
   Connection string in `appsettings.json` → `Server=localhost;Initial Catalog=Portfolio_Builder;...`.
 - **Schema scripts** live in `/Database` (run in order): `01_Create_Users.sql`,
   `02_Create_Portfolios.sql`, `03_Promote_Admin.sql`, `04_Alter_Portfolios_AddContent.sql`
-  (adds `Headline`, `Content` NVARCHAR(MAX) + `ISJSON` check, `UpdatedAt`).
-- **Workflow:** edit SQL → run in SSMS → re-scaffold EF model with `Scaffold-DbContext`.
+  (adds `Headline`, `Content` NVARCHAR(MAX) + `ISJSON` check, `UpdatedAt`),
+  `05_Alter_Users_AddPasswordReset.sql`, `06_Alter_Users_AddEmailConfirmation.sql`.
+- **SQL Server:** now **Developer Edition** (upgraded from Express), default instance `localhost`.
+- **Workflow:** edit SQL → run in SSMS → re-scaffold EF model with `Scaffold-DbContext`, then delete
+  the `OnConfiguring` block it re-adds.
+- **Scaffold deadlock gotcha:** `Scaffold-DbContext` builds the project first. If code already uses a
+  column the entity doesn't have yet, the build fails and scaffold can't run. Break the cycle by
+  hand-adding the property to the entity (or commenting out the new code), then scaffold.
 
 ### `Users` table (the ACCOUNT)
 `Id` (uniqueidentifier/GUID PK), `FirstName`, `LastName`, `DateOfBirth` (date),
 `Gender` (Male/Female/Prefer not to say), `Email` (unique), `Username` (unique, GitHub rules),
-`PasswordHash`, `Role` (`user`/`admin`), `RefreshToken`, `RefreshTokenExpireTime`, `CreatedAt`.
+`PasswordHash`, `Role` (`user`/`admin`), `RefreshToken`, `RefreshTokenExpireTime`, `CreatedAt`,
+`PasswordResetTokenHash`, `PasswordResetTokenExpiry`, `EmailConfirmed` (bit, default 0),
+`EmailConfirmationTokenHash`, `EmailConfirmationTokenExpiry`.
 
 ### `Portfolios` table (the PUBLIC CONTENT) — 1 user → 0..1 portfolio
 `Id` (GUID PK), `Username` (FK → Users.Username, unique), `FullName`, `PortfolioLink` (unique),
@@ -224,12 +260,11 @@ frontend** while Junaid focuses on the backend and gives design/content directio
 - **Public share page is STATIC (read-only).** `/PortfolioBuilder/<username>` is what a user shares
   with people who are NOT JJ website users: no login, no edit controls, no dashboard chrome — just
   the portfolio. All editing happens only behind login on `/build`.
-- **Token storage — NOW:** `sessionStorage` (access + refresh token + username + userId). Fine for
-  development. **PLANNED (decided, not yet built): move tokens to httpOnly cookies** so JavaScript
-  (and therefore an XSS bug) can never read them. That needs backend work: login/refresh set
-  `Set-Cookie` (HttpOnly, Secure, SameSite), refresh reads the cookie instead of the body, CORS gets
-  `AllowCredentials()` with an explicit origin, frontend fetches use `credentials: "include"`, plus a
-  logout endpoint that clears the cookie and revokes the refresh token in the DB.
+- **Token storage — httpOnly cookies (backend DONE, frontend migration TO BUILD).** JavaScript (and
+  therefore any XSS bug) can never read the tokens. Chosen design: **same-origin via the Vite proxy**
+  (not cross-origin `SameSite=None` + CORS credentials), so cookies can be `SameSite=Strict` and CORS
+  isn't needed. CSRF is covered by `SameSite=Strict` + the antiforgery double-token. The frontend
+  still stores tokens in `sessionStorage` until VS Code Claude migrates it — see `frontend/CLAUDE.md`.
 
 ### Still-open decisions
 - None blocking right now.

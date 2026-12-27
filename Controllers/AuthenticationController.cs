@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Portfolio_Builder.Entities.DTOs;
@@ -13,14 +14,14 @@ public class AuthenticationController(IAuthenticationService authenticationServi
     private void SetAuthCookies(TokenResponseDto tokens)
     {
         Response.Cookies.Append("access_token", tokens.AccessToken, BuildCookie(DateTime.UtcNow.AddMinutes(15)));
-        Response.Cookies.Append("refresh_token", tokens.RefreshToken, BuildCookie(DateTime.UtcNow.AddDays(1)));
+        Response.Cookies.Append("refresh_token", tokens.RefreshToken, BuildCookie(DateTime.UtcNow.AddDays(1),"/api/Authentication"));
     }
 
     private void ClearAuthCookies()
     {
-        // Delete must use the SAME options (Path/SameSite/Secure) or the browser won't match it.
+
         Response.Cookies.Delete("access_token", BuildCookie(DateTime.UtcNow));
-        Response.Cookies.Delete("refresh_token", BuildCookie(DateTime.UtcNow));
+        Response.Cookies.Delete("refresh_token", BuildCookie(DateTime.UtcNow, "/api/Authentication"));
     }
 
     private static CookieOptions BuildCookie(DateTime expires) => new()
@@ -30,6 +31,14 @@ public class AuthenticationController(IAuthenticationService authenticationServi
         SameSite = SameSiteMode.Strict,     // not sent on cross-site requests — CSRF defense
         Expires = expires,
         Path = "/"
+    };
+    private static CookieOptions BuildCookie(DateTime expires, string path) => new()
+    {
+        HttpOnly = true,                    
+        Secure = true,                      
+        SameSite = SameSiteMode.Strict,     
+        Expires = expires,
+        Path = path
     };
 
     [HttpPost("create-user")]
@@ -63,7 +72,7 @@ public class AuthenticationController(IAuthenticationService authenticationServi
 
     [AllowAnonymous]
     [HttpPost("refresh-token")]
-    public async Task<ActionResult<TokenResponseDto>> RefreshToken()
+    public async Task<IActionResult> RefreshToken()
     {
         Request.Cookies.TryGetValue("refresh_token", out var refreshToken);
         var token = await authenticationService.ValidateAndRegenerateRefreshTokenAsync(refreshToken ?? "") ;
@@ -73,7 +82,7 @@ public class AuthenticationController(IAuthenticationService authenticationServi
             return Unauthorized("Invalid or expired session.");
         }
         SetAuthCookies(token);
-        return Ok(token);
+        return Ok("Refresh token generated.");
     }
     [AllowAnonymous]
     [HttpPost("logout")]
@@ -144,7 +153,21 @@ public class AuthenticationController(IAuthenticationService authenticationServi
         }
         return Ok("If an unconfirmed account with that email exists, a new confirmation link has been sent.");
     }
-
+    [AllowAnonymous]
+    [HttpGet("CSRF")]
+    public IActionResult GetCSFRToken([FromServices] IAntiforgery antiforgery)
+    {
+        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+        Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!,
+            new CookieOptions
+            {
+                HttpOnly = false,               // JS must read it to send in the header
+                Secure = true,                  // HTTPS only (localhost is exempt, so dev works)
+                SameSite = SameSiteMode.Strict, // not sent on cross-site requests — CSRF defense
+                Path = "/"
+            });
+        return Ok("CSRF token set in cookie.");
+    }
     #region Auhtication End Points
     // Protected: requires a valid JWT. Proves the whole auth loop works.
     [Authorize]

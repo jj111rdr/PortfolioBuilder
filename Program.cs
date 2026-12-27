@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Portfolio_Builder.Services.Helpers;
+using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,17 +30,6 @@ builder.Services.AddScoped<IAdminUserService, AdminUserService>();
 builder.Services.AddSingleton<IEmailSender, EmailSender>(); // stateless SMTP sender
 builder.Services.AddHttpClient();
 
-// CORS — browsers block cross-origin calls by default, so the React dev server
-// (a different origin: http://localhost:5173) can't call this API (https://localhost:7036)
-// until we explicitly allow it.
-const string DevCorsPolicy = "DevCors";
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy(DevCorsPolicy, policy =>
-        policy.WithOrigins("http://localhost:5173") // Vite dev server
-              .AllowAnyHeader()
-              .AllowAnyMethod());
-});
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
     {
@@ -66,6 +56,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         };
     });
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-XSRF-TOKEN";   
+    options.Cookie.Name = "Antiforgery";
+    options.Cookie.HttpOnly = true;       
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+});
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -77,15 +76,50 @@ if (app.Environment.IsDevelopment())
 app.UseStaticFiles();
 app.UseHttpsRedirection();
 
-// CORS must run before authentication/authorization so preflight (OPTIONS)
-// requests are answered and the allow-origin header is added to responses.
-app.UseCors(DevCorsPolicy);
 
 // ORDER MATTERS: authentication (who are you?) must run BEFORE
 // authorization (are you allowed?). Reversing them makes every
 // [Authorize] endpoint return 401 even with a valid token.
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Skips safe GET requests and the endpoints that run before the SPA has a CSRF token (login, create-user, refresh-token, etc.).
+app.Use(async (context, next) =>
+{
+    var method = context.Request.Method;
+    var path = context.Request.Path.Value ?? "";
+
+    var isMutating = HttpMethods.IsPost(method) || HttpMethods.IsPut(method)
+                  || HttpMethods.IsDelete(method) || HttpMethods.IsPatch(method);
+
+    // Endpoints that run BEFORE the SPA has a CSRF token (no cookie session yet).
+    var isBootstrap = path.StartsWith("/api/Authentication/login", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/create-user", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/refresh-token", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/forgot-password", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/reset-password", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/confirm-email", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/resend-confirmation", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/logout", StringComparison.OrdinalIgnoreCase)
+                   || path.StartsWith("/api/Authentication/CSRF", StringComparison.OrdinalIgnoreCase);
+
+    if (isMutating && !isBootstrap)
+    {
+        var antiforgery = context.RequestServices
+            .GetRequiredService<IAntiforgery>();
+        try
+        {
+            await antiforgery.ValidateRequestAsync(context);
+        }
+        catch (AntiforgeryValidationException)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsync("CSRF validation failed.");
+            return;
+        }
+    }
+    await next();
+});
 
 app.MapControllers();
 

@@ -3,12 +3,23 @@
 > Read this when working inside `/frontend`. For the overall project (backend, DB, product
 > vision), see the root `../CLAUDE.md`. This file covers the frontend only.
 
+## 🚨 START HERE — current work (in this order)
+
+The backend switched to **httpOnly-cookie auth + CSRF protection**. The frontend still uses the old
+`sessionStorage` + `Authorization: Bearer` model, so **login/most calls are broken until migrated**.
+Do these in order:
+
+1. **Cookie-auth migration** — see "Auth model (cookie-based) — MIGRATION TO BUILD" below.
+2. **Email-confirmation flow** — signup message, `/confirm-email` page, login 403 + resend.
+3. **Forgot / reset password pages.**
+4. *(optional)* call `DeleteImage` when an image is removed/replaced.
+
 ## What this is
 
 The web frontend for **Portfolio Builder**. Two parts:
 1. **Junaid's own portfolio** — a single-page showcase (DONE). This is what loads at the site root.
-2. **"Build your own portfolio" flow** — register / login / CV upload / edit (BUILT & working).
-   Consumes the backend ASP.NET Core auth + portfolio APIs.
+2. **"Build your own portfolio" flow** — register / login / CV upload / edit (BUILT; auth layer needs
+   the cookie migration below). Consumes the backend ASP.NET Core auth + portfolio APIs.
 
 ## Stack
 
@@ -27,6 +38,7 @@ npm run preview  # preview the production build
 
 > If `npm run dev` complains about a lock / "another Vite process", a previous server didn't shut
 > down. Kill it (`taskkill //PID <pid> //F`) or stop all node, then re-run. Always stop with Ctrl+C.
+> The backend must be running too (`https://localhost:7036`) — Vite proxies to it.
 
 ## Architecture — SEPARATION OF CONCERNS (important)
 
@@ -44,14 +56,14 @@ src/
 ├── components/      ← PRESENTATION. One component per section, each with its own .css.
 │   ├── common/
 │   │   ├── Section.jsx/.css      reusable section shell (numbered heading + spacing)
-│   │   └── SocialLinks.jsx/.css  social icon row; hides any "TODO" placeholder link
+│   │   ├── SocialLinks.jsx/.css  social icon row; hides any "TODO" placeholder link
+│   │   └── ThemeToggle, AppTopBar (logo + page links + toggle, for /build pages)
 │   ├── Navbar, Hero, About, Experience, Projects, Skills,
-│   └── Education, Achievements, Contact, Footer   (each .jsx + .css)
-│   └── auth/
-│       ├── AuthLayout.jsx/.css   shell for login/signup (top bar + centered card; shared
-│       │                         .auth-form / .auth-submit / .auth-alert styles live here)
-│       └── FormField.jsx/.css    label + input/textarea + error/hint (also used by the editor)
-│   ├── common/ThemeToggle, AppTopBar (logo + page links + toggle, for /build pages)
+│   │   Education, Achievements, Contact, Footer   (each .jsx + .css)
+│   ├── auth/
+│   │   ├── AuthLayout.jsx/.css   shell for login/signup (top bar + centered card; shared
+│   │   │                         .auth-form / .auth-submit / .auth-alert styles live here)
+│   │   └── FormField.jsx/.css    label + input/textarea + error/hint (also used by the editor)
 │   ├── portfolio/PortfolioView  renders a generated portfolio (dashboard preview + public page)
 │   ├── portfolio/CvUploadForm   PDF picker + upload → onGenerated(portfolio)
 │   └── editor/EditorSection, ItemListEditor (config-driven list editor: add/remove/reorder),
@@ -63,17 +75,22 @@ src/
 │   ├── BuildPortfolioPage.jsx  "/build"   — dashboard: loads existing portfolio; Edit / Re-upload
 │   │                                        CV / share link / log out; upload form if none yet
 │   ├── EditPortfolioPage.jsx   "/build/edit" — form over the portfolio JSON → PUT EditPortfolio
-│   └── PublicPortfolioPage.jsx "/PortfolioBuilder/:username" — PUBLIC, STATIC, read-only share page
+│   ├── AdminPage.jsx           "/admin"   — read-only users table (admin only)
+│   ├── PublicPortfolioPage.jsx "/PortfolioBuilder/:username" — PUBLIC, STATIC, read-only share page
+│   ├── (TO BUILD) ConfirmEmailPage.jsx   "/confirm-email"
+│   ├── (TO BUILD) ForgotPasswordPage.jsx "/forgot-password"
+│   └── (TO BUILD) ResetPasswordPage.jsx  "/reset-password"
 ├── api/             ← the ONLY place that calls the backend (pages never fetch directly)
-│   ├── apiClient.js     authFetch() (Bearer token + auto refresh on 401, shared in-flight
-│   │                    refresh), ApiError, SessionExpiredError
-│   ├── authApi.js       loginUser / registerUser / refreshTokens
+│   ├── apiClient.js     authFetch() — TO MIGRATE (see below)
+│   ├── authApi.js       loginUser / registerUser / refreshTokens — TO MIGRATE
+│   ├── adminApi.js      getUsers()
 │   └── portfolioApi.js  generatePortfolioFromCv / getPortfolio (null on 404) / updatePortfolio /
 │                        uploadImage
-├── utils/authStorage.js  session in sessionStorage {accessToken, refreshToken, username, userId}
-├── utils/jwt.js          reads (not verifies) the JWT payload → userId for /refresh-token
+├── utils/authStorage.js  ⚠️ OLD: tokens in sessionStorage — to be replaced (see migration)
+├── utils/jwt.js          ⚠️ OLD: decodes the JWT for userId/role — to be DELETED (see migration)
 ├── utils/portfolioDraft.js toDraft()/fromDraft(): portfolio JSON ⇄ edit-form state
-├── utils/imageUrl.js     toImageSrc(): validated stored image path → backend URL for <img>
+├── utils/imageUrl.js     toImageSrc(): validated stored image path → URL for <img>
+├── utils/dates.js        treats timezone-less backend timestamps as UTC
 ├── utils/signupValidation.js ← client-side mirror of backend sign-up rules (UX only)
 ├── styles/theme.css ← DESIGN TOKENS (colors, fonts, radii). Change the theme HERE, one place.
 ├── App.jsx          ← route table (<Routes>): URL → page
@@ -91,6 +108,139 @@ Icons: **react-icons** (`react-icons/fa6`, Font Awesome).
   colors in component CSS — reference the `--tokens`.
 - **Each section = its own component + its own `.css` file.** Don't merge sections into one file.
 - Keep components small and readable — this codebase doubles as Junaid's React learning material.
+- **Backend error bodies are plain text** (not JSON) for 400/401/403 — show them as-is.
+
+---
+
+## Auth model (cookie-based) — MIGRATION TO BUILD 🔜
+
+### Why (the short version)
+Tokens in `sessionStorage` are readable by any JavaScript on the page, so a single XSS bug (a bad
+npm package, unsafe HTML rendering) could steal them. The backend now puts both tokens in
+**`HttpOnly; Secure; SameSite=Strict` cookies**: the browser stores and sends them automatically, and
+**JS can never read them**. Because cookies auto-send, the backend also requires a **CSRF token** on
+state-changing requests.
+
+### 1. Go same-origin (REQUIRED — nothing works cross-origin any more)
+The backend **removed CORS** and the cookies are `SameSite=Strict`, so the browser must only ever talk
+to `http://localhost:5173`. Vite forwards backend paths.
+
+- `vite.config.js` already proxies `/api`. **Add `/ImageUploads`** (uploaded images are served by the
+  backend) with the same options:
+  ```js
+  proxy: {
+    '/api':          { target: 'https://localhost:7036', changeOrigin: true, secure: false },
+    '/ImageUploads': { target: 'https://localhost:7036', changeOrigin: true, secure: false },
+  }
+  ```
+- `.env.development` currently has `VITE_API_BASE_URL=https://localhost:7036` → **set it to empty**
+  (`VITE_API_BASE_URL=`) so every call is relative (`/api/...`). Keep the variable so production can
+  set a base later. Both `apiClient.js` and `authApi.js` read it.
+- `utils/imageUrl.js` `toImageSrc()`: with `API_BASE` empty it returns the same-origin path
+  (`/ImageUploads/<user>/<file>`), which the proxy serves. **Keep its path-shape validation** (the JSON
+  is user-controlled). Update its comments — images are no longer cross-origin.
+
+### 2. Delete client-side token handling
+- **Delete `utils/jwt.js`** and all JWT decoding. **Remove** `accessToken` / `refreshToken` / `userId`
+  from storage and the `Authorization: Bearer` header from `authFetch`.
+- Replace `utils/authStorage.js` with a small **in-memory session** holding only non-sensitive
+  `{ username, role }` (a React context like `AuthProvider` + `useAuth()` is the conventional choice).
+  It's fine for it to be lost on reload — `/me` restores it (next step).
+
+### 3. Identity comes from `GET /api/Authentication/me`
+- Returns `{ username, role }` → logged in. **401** → not logged in.
+- Call it **on app start** to restore the session (the cookie survives reloads), and **after login**.
+- **Admin check:** `role === "admin"` from `/me` (replaces `getRoleFromToken()`). The server still
+  enforces `[Authorize(Roles = "admin")]`; the frontend check is only for routing/UX.
+
+### 4. Login / logout / refresh
+- **Login** `POST /api/Authentication/login` `{ username, password }`:
+  - **200** → body `{ username }`; cookies are set. Then call `/me` (role) and `/csrf` (step 5), then
+    route: admin → `/admin`, user → `/build`.
+  - **401** → "Invalid username or password."
+  - **403** → email not confirmed (see Email confirmation). Show the message + a **Resend
+    confirmation email** action.
+- **Logout** `POST /api/Authentication/logout` (no body, **no CSRF header needed** — it's exempt), then
+  clear the in-memory session and go to `/`.
+- **Refresh** `POST /api/Authentication/refresh-token` — **no body** (the cookie carries the token).
+  200 = new cookies set; 401 = session over.
+
+### 5. CSRF token
+- After login (and on app start once `/me` succeeds): `GET /api/Authentication/csrf`. It sets a
+  readable `XSRF-TOKEN` cookie. **The token is bound to the logged-in user**, so always fetch it
+  **after** login (fetching it while logged out and reusing it after login fails).
+- On every **POST / PUT / DELETE / PATCH**, read the cookie and send header `X-XSRF-TOKEN`:
+  ```js
+  function csrfHeader() {
+    const raw = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))?.split('=')[1];
+    return raw ? { 'X-XSRF-TOKEN': decodeURIComponent(raw) } : {};
+  }
+  ```
+- Exempt routes (no header needed, but sending it is harmless): login, create-user, refresh-token,
+  forgot/reset-password, confirm-email, resend-confirmation, logout.
+- If a mutation returns **403 with body `CSRF validation failed.`**, call `/csrf` once and retry it once.
+
+### 6. `authFetch` (apiClient.js) — the new shape
+- Relative URL, **no Authorization header**; merge `csrfHeader()` for mutating methods. Same-origin
+  fetch sends cookies by default (no `credentials: "include"` needed through the proxy).
+- On **401**: call `refresh-token` once (keep the existing **shared in-flight refresh** so parallel
+  401s trigger only one refresh), then retry the original request once. If refresh fails → clear the
+  in-memory session and redirect to `/login` (`SessionExpiredError`, as today).
+- FormData uploads: still **don't set `Content-Type`**; do add the CSRF header.
+
+### ⚠️ Casing matters
+The `refresh_token` cookie is scoped to `Path=/api/Authentication` and **cookie paths are
+case-sensitive**. Always call auth endpoints as `/api/Authentication/...` (capital **A**), or the
+refresh cookie won't be attached and refresh silently fails.
+
+### Auth endpoint reference
+| Method | Path (`/api/Authentication/...`) | Body | Notes |
+|---|---|---|---|
+| POST | `create-user` | signup fields | 200 = "check your email"; does **not** log in |
+| POST | `login` | `{ username, password }` | sets cookies; 401 bad creds; 403 unconfirmed |
+| GET | `me` | — | `{ username, role }` or 401 |
+| GET | `csrf` | — | sets `XSRF-TOKEN` cookie |
+| POST | `refresh-token` | — | rotates cookies |
+| POST | `logout` | — | clears cookies + revokes |
+| POST | `confirm-email` | `{ token }` | 200 / 400 invalid-expired |
+| POST | `resend-confirmation` | `{ email }` | always generic 200 |
+| POST | `forgot-password` | `{ email }` | always generic 200 |
+| POST | `reset-password` | `{ token, newPassword }` | 200 / 400 with message |
+
+---
+
+## Email confirmation (TO BUILD) 🔜
+
+New accounts must confirm their email before they can log in.
+
+- **Signup success:** do **not** auto-login. Show the backend's message ("Account created… check your
+  email and confirm your address before logging in") with a link to `/login`.
+- **Login 403:** show "Please confirm your email…" plus a **Resend confirmation email** button that
+  asks for the email (or reuses one the user typed) → `POST resend-confirmation { email }` → always show
+  the same generic message ("If an unconfirmed account with that email exists, a new link was sent").
+- **`/confirm-email` page** (the emailed link points to `http://localhost:5173/confirm-email?token=...`):
+  - Read the token: `const [params] = useSearchParams(); const token = params.get('token');`
+  - No token → "Invalid confirmation link" + the resend form.
+  - Otherwise `POST confirm-email { token }` **once** on mount (guard against React StrictMode's double
+    effect in dev — a second call fails because the token is single-use).
+  - **200** → "Your email is confirmed" + link to `/login`. **400** → the error + the resend form.
+
+## Password reset (TO BUILD) 🔜
+
+Two public (no-auth) pages + a "Forgot password?" link on the Login page.
+
+**1. `/forgot-password`** — one email input → `POST forgot-password { email }`. **Always show the same
+success message** ("If an account with that email exists, we've sent a password reset link. Check your
+inbox and spam.") — the backend returns the same 200 either way (anti-enumeration).
+
+**2. `/reset-password`** (the emailed link is `http://localhost:5173/reset-password?token=<token>`):
+- Read `token` from the query string (`useSearchParams`). No token → "Invalid reset link".
+- New password + confirm → `POST reset-password { token, newPassword }`.
+- **200** → success + go to `/login`. **400** → show the plain-text error (invalid/expired token, or a
+  weak/common password — same rules as signup: 8+ chars, upper/lower/digit/special).
+- A reset revokes the user's sessions server-side, so they simply log in fresh.
+
+---
 
 ## Current theme
 
@@ -117,151 +267,44 @@ In `src/data/profile.js`, replace the `TODO_` entries:
 
 Any social URL left starting with `TODO` is auto-hidden, so nothing broken renders.
 
-## What's NEXT (frontend)
+---
 
-Smaller follow-ups:
-- Real social links + optional photo in `src/data/profile.js` (replace `TODO_` entries).
+## Admin dashboard ✅ BUILT (update for cookie auth)
 
-### DONE already (don't rebuild)
-Auth UI (login/signup), token storage + auto-refresh (`api/apiClient.js`, `utils/authStorage.js`),
-CV upload, the `/build` dashboard, the edit page, the public `/PortfolioBuilder/:username` page,
-and the **admin dashboard** (`pages/AdminPage.jsx`, `/admin`) are all built. CORS is configured on
-the backend. Base URL (dev): `https://localhost:7036`.
+ONE login endpoint for everyone; after login, admin → `/admin`, user → `/build`. **Change:** the
+admin check must come from `/me`'s `role` (not the JWT — `utils/jwt.js` is being deleted). `/admin`
+still redirects non-admins and treats an API 403 as "not admin". `/build` shows a "Users list" link for
+the admin.
 
-## Admin dashboard ✅ BUILT (spec kept below for reference)
+- Endpoint: `GET /api/AdminUser/get-users` via `adminApi.getUsers()` (uses `authFetch`; the cookie now
+  authenticates it — no Bearer header). Server enforces `[Authorize(Roles = "admin")]`.
+- Response (camelCase): `{ totalUsers, users: [{ username, firstName, lastName, dateOfBirth, gender,
+  email, createdAt, portfolioLink (nullable), updatedAt (nullable) }] }`.
+- Table: Username · Name · DOB · Gender · Email (`mailto:`) · Created At · Portfolio Link (or "—") ·
+  Updated At (or "—").
+- **Constraints — do NOT add:** delete-user, editing other users' portfolios, any destructive control.
+  The admin edits his own portfolio in code (`src/data/*.js`). Read-only, informational.
 
-How it works: ONE login endpoint for everyone. `LoginPage` calls `isAdmin()` (`utils/authStorage.js`),
-which reads the role claim from the CURRENT access token via `getRoleFromToken()` (`utils/jwt.js`) —
-the role is never stored separately, so it can't drift from the token. admin → `/admin`, user →
-`/build`. `/admin` redirects non-admins and treats an API 403 as "not admin". `/build` shows a
-"Users list" link for the admin. `utils/dates.js` treats timezone-less backend timestamps as UTC.
+## Image uploads ✅ BUILT (update for same-origin)
 
-**Who:** only **Junaid** is admin (`Role = "admin"`, set in the DB; there is no "register as admin").
-Everyone else is `"user"`. The admin page is **read-only** — a table of all users.
+`components/editor/ImageUploadField` (preview + Upload/Replace/Remove, uploads on select). 1 profile
+photo (`content.photo`), 1 image per experience (`experience[i].image`), 1 per project
+(`projects[i].image`) — all optional, single strings. Hints: photo **600 × 600**, experience/project
+**1200 × 675 (16:9)**.
 
-**How the frontend knows someone is admin:** the role is a claim inside the JWT (not in the login
-response body). Extend `utils/jwt.js` to read the **role claim** from the decoded payload — the key
-is the long URI `http://schemas.microsoft.com/ws/2008/06/identity/claims/role`, value `"admin"`.
-After login, if role is admin, send them to `/admin` (and/or show an "Admin" link); otherwise `/build`.
-
-**The endpoint (already built on the backend):**
-- `GET /api/AdminUser/get-users` — requires `Authorization: Bearer <token>` of an **admin**.
-- Server enforces `[Authorize(Roles = "admin")]`: a normal user's token gets **403**. The frontend
-  role-gate is only UX — the server is the real guard, so handle a 403 gracefully.
-- Add a `getUsers()` call in a new `src/api/adminApi.js` (use `authFetch`, like the other api modules —
-  pages never fetch directly).
-
-**Response shape** (ASP.NET serializes C# PascalCase → **camelCase** JSON):
-```json
-{
-  "totalUsers": 12,
-  "users": [
-    {
-      "username": "mali1980",
-      "firstName": "Muhammad", "lastName": "Ali",
-      "dateOfBirth": "1980-05-01",          // date only
-      "gender": "Male",
-      "email": "muhammad.ali@example.com",
-      "createdAt": "2026-12-08T20:20:31Z",  // full timestamp
-      "portfolioLink": "https://.../mali1980", // NULLABLE — null if no portfolio yet
-      "updatedAt": "2026-12-13T16:52:51Z"      // NULLABLE — null if no portfolio
-    }
-  ]
-}
-```
-
-**The page (`pages/AdminPage.jsx`, route `/admin`):**
-- Show the **total user count** prominently, then a **table**: Username · Name (first + last) · DOB ·
-  Gender · **Email (clickable `mailto:`)** · Created At (formatted) · **Portfolio Link (clickable `<a>`,
-  or "—" when null)** · Updated At (formatted, or "—" when null).
-- Gate the route: render only for an admin; a non-admin (or a 403) → redirect to `/build` or `/login`.
-- Reuse existing shells (`AppTopBar`, theme tokens) and the design system — no new colors.
-
-**Constraints (important — do NOT add these):** no delete-user, no editing other users' portfolios,
-no destructive controls at all. The admin edits his OWN portfolio in code (`src/data/*.js`), so the
-/admin top bar has only "Junaid's portfolio" (→ `/`) and "Log out" — no edit link.
-This is a free community site — the admin view is purely informational.
-
-## Image uploads ✅ BUILT (spec kept below for reference)
-
-How it's built: `components/editor/ImageUploadField` (preview + Upload/Replace/Remove, uploads on
-select, calls the LATEST onChange when the upload finishes). `ItemListEditor` has an `"image"` field
-type; while any upload runs, the edit page disables Save and the list's reorder/remove/add.
-`utils/imageUrl.js` `toImageSrc(path)` prepends `API_BASE` and ACCEPTS ONLY the upload endpoint's
-path shape (`/Folder/user/file.jpg|png|webp`) — the JSON is user-controlled, so never render a raw
-`photo`/`image` value. Hints: profile photo **600 × 600 px**; experience/project **1200 × 675 px
-(16:9)** — cards crop to 16:9. Photo renders left of the name (same sizes as `.hero__photo`),
-project screenshot at the top of its card above the name, job image under the dates.
-Removing/replacing an image currently only changes the path in the JSON; the old file stays on disk.
-**A delete endpoint now exists** — `DELETE /api/Portfolio/DeleteImage?imageUrl=<stored url>` (`[Authorize]`,
-idempotent, confined to the caller's own folder). Optional enhancement: on Remove/Replace, also call it
-(via an `deleteImage(url)` in `portfolioApi.js`) to clean up the orphaned file. Not required — the image
-disappears from the portfolio either way — but it frees server storage.
-
-Users can optionally add **1 profile photo**, **1 image per experience**, and **1 image per project**
-(exactly one each — a single string field, not an array). Images are OPTIONAL.
-
-**Endpoint (backend, done):**
-- `POST /api/Portfolio/UploadImage` — `[Authorize]`, **multipart/form-data**, field name **`file`**.
-- Accepts **jpg / jpeg / png / webp**, **max 3 MB**. Rejects others with `400` (plain-text message).
-- Returns a **root-relative URL string** like `"/ImageUploads/<guid>.webp"` (JSON string in the body).
-- Add an `uploadImage(file)` call in `src/api/portfolioApi.js` using `authFetch` with a `FormData` body.
-  **Do NOT set a `Content-Type` header for FormData** — the browser sets the multipart boundary itself.
-
-**⚠️ Cross-origin images — READ THIS.** Images are served by the **backend** (`https://localhost:7036`),
-not the Vite frontend (`http://localhost:5173`). The stored URL is **root-relative on purpose**, so when
-you render it you must **prepend the backend base URL**: `<img src={API_BASE + photo} />`. (Use the same
-base URL constant the api modules already use. `<img>` loads cross-origin fine — no CORS needed.)
-
-**Where the URL goes in the portfolio JSON** (added client-side, then saved via `PUT EditPortfolio`):
-- Profile photo → **top-level** `content.photo` (string).
-- Each experience item → `experience[i].image` (string).
-- Each project item → `projects[i].image` (string).
-
-**Flow — upload-on-select (two sequential calls, NOT parallel):**
-1. User picks an image in the editor → immediately `POST /UploadImage` → get the URL back.
-2. Put that URL into the edit-form state (`content.photo` / the item's `image`) + show a preview
-   (remember to prepend `API_BASE`).
-3. User clicks **Save** → the existing `PUT /EditPortfolio` persists the whole `Content` (text + URLs).
-   No new save endpoint — the image URL rides along in the portfolio JSON.
-
-**Rendering (public + dashboard views, `PortfolioView.jsx`):** if `content.photo` exists, show it
-(prepend `API_BASE`); likewise each experience/project `image`. All optional — render nothing if absent.
-
-**Re-uploading a CV regenerates/overwrites the portfolio.** The backend now **preserves `content.photo`**
-across regeneration, but **per-item images** (`experience[i].image`, `projects[i].image`) still reset
-(those items change). Warn the user before re-upload (e.g. "Re-uploading your CV will rebuild your
-portfolio; your profile photo is kept but project/experience images will be cleared").
-
-**Constraint:** images are optional and purely cosmetic — don't block save or CV-generation on them.
-
-## Password reset (TO BUILD) 🔜
-
-Two public (no-auth) pages + a link on the Login page.
-
-**1. "Forgot password?" — link on the Login page → `/forgot-password` page.**
-- A single email input + submit.
-- `POST /api/Authentication/forgot-password` with `{ email }` (no auth header).
-- **Always show the same success message** regardless of the response: e.g. *"If an account with that
-  email exists, we've sent a password reset link. Check your inbox (and spam)."* The backend
-  deliberately returns the same generic 200 either way (anti-enumeration) — don't reveal whether the
-  email was found.
-
-**2. Reset page → `/reset-password` (the emailed link points here).**
-- **Read the `token` from the URL query string** — this is the key detail. The emailed link is
-  `http://localhost:5173/reset-password?token=<token>`. Grab it with
-  `const [params] = useSearchParams(); const token = params.get('token');` (React Router).
-- Show a new-password field (+ confirm). On submit:
-  `POST /api/Authentication/reset-password` with `{ token, newPassword }` (no auth header).
-- **On 200:** show success + send the user to `/login`.
-- **On 400:** show the returned plain-text error (invalid/expired token, or password too weak/common —
-  same strength rules as signup: 8+ chars, upper/lower/digit/special).
-- If there's no `token` in the URL, show an error ("invalid reset link") instead of the form.
-- After a successful reset the user's old sessions are revoked server-side — they just log in fresh.
-
-**API module:** add `forgotPassword(email)` and `resetPassword(token, newPassword)` to
-`src/api/*` — both are plain `fetch` (no token needed), POST JSON.
+- `POST /api/Portfolio/UploadImage` — multipart, field **`file`**, jpg/jpeg/png/webp, max 3 MB. Returns a
+  root-relative URL string `"/ImageUploads/<username>/<guid>.<ext>"`. **Don't set `Content-Type`** for
+  FormData; **do** send the CSRF header (it's a POST).
+- Upload-on-select → URL into the draft → **Save** (`PUT EditPortfolio`) persists it in the JSON.
+- **Rendering:** always go through `toImageSrc()` (validates the path shape). With the proxy, images
+  are same-origin — no `https://localhost:7036` prefix needed.
+- **Optional cleanup:** `DELETE /api/Portfolio/DeleteImage?imageUrl=<stored url>` (idempotent, only the
+  caller's own files, needs the CSRF header). Call it on Remove/Replace **after** the new state is
+  saved, so a failure never leaves the user without an image.
+- Re-uploading a CV regenerates the portfolio: `content.photo` is **preserved**, per-item images are
+  cleared — warn before re-upload.
 
 ## Teaching note
 Junaid is learning JS/React from near-zero. Explain new concepts (hooks, props, state, fetch,
-async) when they come up; prefer clear, conventional code over clever shortcuts.
+async, context, cookies vs storage) when they come up; prefer clear, conventional code over clever
+shortcuts.
