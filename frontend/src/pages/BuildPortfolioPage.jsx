@@ -12,7 +12,7 @@ import AppTopBar from "../components/common/AppTopBar";
 import CvUploadForm from "../components/portfolio/CvUploadForm";
 import PortfolioView from "../components/portfolio/PortfolioView";
 import { getPortfolio } from "../api/portfolioApi";
-import { clearAuthSession, getStoredUsername, isAdmin } from "../utils/authStorage";
+import { useAuth } from "../auth/useAuth";
 import "./BuildPortfolioPage.css";
 
 // The public, read-only address a user shares with anyone (no login needed).
@@ -24,7 +24,9 @@ function shareUrlFor(username) {
 export default function BuildPortfolioPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const username = getStoredUsername();
+  // RequireAuth (App.jsx) only renders this page for a logged-in user.
+  const { user, isAdmin, logout } = useAuth();
+  const username = user.username;
 
   const [portfolio, setPortfolio] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -34,11 +36,6 @@ export default function BuildPortfolioPage() {
   // The edit page passes "saved" through navigation state after a save.
   const [notice, setNotice] = useState(location.state?.saved ? "Your changes were saved." : "");
 
-  // Not logged in? Go to /login. (replace: true = don't leave /build in history.)
-  useEffect(() => {
-    if (!username) navigate("/login", { replace: true });
-  }, [username, navigate]);
-
   // Consume the "saved" flag so a page refresh doesn't show the notice again.
   useEffect(() => {
     if (location.state?.saved) navigate(location.pathname, { replace: true, state: null });
@@ -46,7 +43,6 @@ export default function BuildPortfolioPage() {
 
   // Load the user's existing portfolio once, when the page opens.
   useEffect(() => {
-    if (!username) return;
     let cancelled = false; // ignore the answer if the user already left the page
 
     getPortfolio(username)
@@ -67,11 +63,9 @@ export default function BuildPortfolioPage() {
     };
   }, [username]);
 
-  if (!username) return null;
-
   function handleLogout() {
-    clearAuthSession();
-    navigate("/");
+    navigate("/");  // leave the protected page first…
+    logout();       // …then clear the cookies (server) and the user (memory)
   }
 
   function handleSessionExpired() {
@@ -105,7 +99,7 @@ export default function BuildPortfolioPage() {
           Signed in as <strong>{username}</strong>
         </span>
         {/* Only the admin sees this — and the API still checks on its own. */}
-        {isAdmin() && (
+        {isAdmin && (
           <Link to="/admin" className="app-top-bar__link">Users list</Link>
         )}
         <button type="button" className="app-top-bar__link" onClick={handleLogout}>
@@ -131,7 +125,7 @@ export default function BuildPortfolioPage() {
             <h1>{hasPortfolio ? "Upload a new CV" : "Upload your CV"}</h1>
             <p>
               {hasPortfolio
-                ? "This REPLACES your current portfolio — including any edits you made and any pictures you added — with one generated from the new CV."
+                ? "This REPLACES your current portfolio — including any edits you made and your job/project pictures (your profile photo is kept) — with one generated from the new CV."
                 : "Our AI reads your CV and builds a portfolio from it. You can edit everything afterwards."}
             </p>
 

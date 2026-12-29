@@ -165,6 +165,45 @@
   background: var(--success-soft);
 }
 
+/* Small text link under a form field, e.g. "Forgot password?". */
+.auth-inline-link {
+  align-self: flex-end;
+  margin-top: -8px;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.auth-inline-link:hover {
+  text-decoration: underline;
+}
+
+/* A second, separate form under a message (e.g. resend confirmation email). */
+.auth-resend {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* A plain paragraph of explanation inside the card. */
+.auth-text {
+  margin-top: 24px;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+/* A primary-looking link (e.g. "Go to login") — same look as .auth-submit. */
+.auth-link-button {
+  display: block;
+  margin-top: 20px;
+  padding: 13px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+  text-align: center;
+}
+
 @media (max-width: 480px) {
   .auth__card {
     padding: 28px 20px;

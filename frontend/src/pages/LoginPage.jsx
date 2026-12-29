@@ -1,33 +1,38 @@
 // Login page ("/login"). Collects username + password and hands them to
-// loginUser() in src/api/authApi.js — this page never calls the backend directly.
+// login() from useAuth() — this page never calls the backend directly.
+//
+// ONE login for everyone. After login, /me tells us the role:
+//   admin -> /admin (the users list)
+//   user  -> /build (their portfolio, or the CV upload if they have none)
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
-import { loginUser } from "../api/authApi";
-import { isAdmin, saveAuthSession } from "../utils/authStorage";
+import ResendConfirmationForm from "../components/auth/ResendConfirmationForm";
+import { useAuth } from "../auth/useAuth";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { login } = useAuth();
 
-  // If we arrived here straight after signing up, SignupPage passed the new
-  // username along (see navigate("/login", { state }) in SignupPage.jsx).
+  // Why we were sent here (RequireAuth / ResetPasswordPage pass this along).
   const location = useLocation();
-  const justRegistered = location.state?.justRegistered;
-  // …or we were sent here because the login expired (see api/apiClient.js).
   const sessionExpired = location.state?.sessionExpired;
+  const passwordReset = location.state?.passwordReset;
 
   // "Controlled inputs": React state is the single source of truth for what's
   // in each box. Typing calls setUsername/setPassword, which re-renders.
-  const [username, setUsername] = useState(justRegistered ?? "");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [needsConfirmation, setNeedsConfirmation] = useState(false); // got a 403
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event) {
     // A <form> normally reloads the page on submit — stop that, we handle it in JS.
     event.preventDefault();
     setError("");
+    setNeedsConfirmation(false);
 
     if (!username.trim() || !password) {
       setError("Please enter your username and password.");
@@ -37,18 +42,12 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       // `await` pauses here until the server answers (like C#'s await).
-      const tokens = await loginUser({ username: username.trim(), password });
-      saveAuthSession({
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-        username: username.trim(),
-      });
-      // ONE login for everyone — the role inside the token decides where to go.
-      //   admin -> the users list
-      //   user  -> /build (shows their portfolio, or the CV upload if they have none)
-      navigate(isAdmin() ? "/admin" : "/build");
+      const me = await login(username.trim(), password);
+      navigate(me.role === "admin" ? "/admin" : "/build");
     } catch (err) {
-      setError(err.message);
+      setError(err.message); // the backend's own text, e.g. "Invalid username or password."
+      // 403 = right password, but the email isn't confirmed yet.
+      if (err.status === 403) setNeedsConfirmation(true);
     } finally {
       setSubmitting(false);
     }
@@ -65,9 +64,9 @@ export default function LoginPage() {
       }
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
-        {justRegistered && !error && (
+        {passwordReset && !error && (
           <p className="auth-alert auth-alert--success">
-            Account created! Log in to get started.
+            Your password was reset. Log in with your new password.
           </p>
         )}
         {sessionExpired && !error && (
@@ -96,11 +95,15 @@ export default function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </FormField>
+        <Link to="/forgot-password" className="auth-inline-link">Forgot password?</Link>
 
         <button type="submit" className="auth-submit" disabled={submitting}>
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
+
+      {/* Only after a 403: let them ask for a fresh confirmation link. */}
+      {needsConfirmation && <ResendConfirmationForm />}
     </AuthLayout>
   );
 }

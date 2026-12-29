@@ -1,16 +1,12 @@
 // Sign-up page ("/signup"). Fields match the backend's CreateUserDto, plus a
 // "confirm password" box that only exists here (it's never sent to the server).
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
 import { registerUser } from "../api/authApi";
-import {
-  GENDERS,
-  PASSWORD_RULES,
-  todayIso,
-  validateSignup,
-} from "../utils/signupValidation";
+import PasswordChecklist from "../components/auth/PasswordChecklist";
+import { GENDERS, todayIso, validateSignup } from "../utils/signupValidation";
 import "./SignupPage.css";
 
 const EMPTY_FORM = {
@@ -25,13 +21,13 @@ const EMPTY_FORM = {
 };
 
 export default function SignupPage() {
-  const navigate = useNavigate();
-
   // One state object for the whole form instead of eight useState calls.
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Set after a successful sign-up: the backend's "check your email" message.
+  const [successMessage, setSuccessMessage] = useState("");
 
   // Shared change handler: every input has a `name` matching a key in `form`,
   // so one function can update any field. `...form` copies the old values,
@@ -54,7 +50,7 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       // Send exactly what CreateUserDto expects — no confirmPassword.
-      await registerUser({
+      const message = await registerUser({
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         dateOfBirth: form.dateOfBirth,
@@ -63,13 +59,29 @@ export default function SignupPage() {
         username: form.username,
         password: form.password,
       });
-      // Go to login, carrying the username so it's pre-filled there.
-      navigate("/login", { state: { justRegistered: form.username } });
+      // NOT logged in yet: the account must confirm its email first.
+      setSuccessMessage(message);
     } catch (err) {
       setServerError(err.message);
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (successMessage) {
+    return (
+      <AuthLayout title="Check your email" subtitle="One last step before you can log in.">
+        {/* .auth-form = the same spaced column the forms use */}
+        <div className="auth-form">
+          <p className="auth-alert auth-alert--success">{successMessage}</p>
+          <p>
+            Open the link in the email to confirm your address. It's valid for 24 hours
+            — check your spam folder if you can't find it.
+          </p>
+          <Link to="/login" className="auth-link-button">Go to login</Link>
+        </div>
+      </AuthLayout>
+    );
   }
 
   return (
@@ -134,21 +146,7 @@ export default function SignupPage() {
             aria-describedby="password-rules" value={form.password} onChange={handleChange} />
         </FormField>
 
-        {/* Live checklist: re-evaluated on every keystroke because each
-            keystroke updates state, and a state change re-renders. */}
-        <div className="signup__password-note" id="password-rules">
-          <p className="signup__rules-title">Your password must contain:</p>
-          <ul className="signup__rules">
-            {PASSWORD_RULES.map((rule) => {
-              const met = rule.test(form.password);
-              return (
-                <li key={rule.label} className={met ? "is-met" : ""}>
-                  {met ? "✓" : "•"} {rule.label}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <PasswordChecklist id="password-rules" password={form.password} />
 
         <FormField label="Confirm password" htmlFor="confirmPassword" error={errors.confirmPassword}>
           <input id="confirmPassword" name="confirmPassword" type="password"

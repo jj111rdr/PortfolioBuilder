@@ -253,7 +253,10 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
         {
             return (false, "Invalid or expired reset token.");
         }
-
+        if (PasswordHasher.VerifyHashedPassword(user, user.PasswordHash, newPassword) != PasswordVerificationResult.Failed)
+        {
+            return (false, "New password cannot be the same as the old password.");
+        }
         // Same strength + breach checks as registration — don't let a reset set a weak password.
         if (!IsValidPassword(newPassword))
         {

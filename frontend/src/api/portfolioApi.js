@@ -65,6 +65,22 @@ export async function uploadImage(file) {
 }
 
 /**
+ * DELETE /api/Portfolio/DeleteImage?imageUrl=…  [Authorize]
+ * Deletes one of the logged-in user's OWN uploaded files (the server only
+ * looks in the caller's folder). Idempotent: an already-missing file is fine.
+ * Best-effort cleanup — never throws, so it can't break a save.
+ */
+export async function deleteImage(imageUrl) {
+  try {
+    await authFetch(`/api/Portfolio/DeleteImage?imageUrl=${encodeURIComponent(imageUrl)}`, {
+      method: "DELETE",
+    });
+  } catch {
+    // ignore: worst case an unused file stays on the server
+  }
+}
+
+/**
  * GET /api/Portfolio/{username}  [AllowAnonymous] — the public portfolio.
  * @returns {Promise<object | null>} the portfolio, or null if this user has none yet (404)
  */

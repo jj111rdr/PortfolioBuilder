@@ -113,7 +113,10 @@ model is scaffolded from the DB — NOT code-first migrations).
     the input is used (kills IDOR + path traversal). Idempotent (missing file → still 204).
   - `IHandleImagesService`/`HandleImageService` is pure file storage (no DB, no Portfolio ID). Image
     URLs are stored inside the portfolio `Content` JSON via `EditPortfolio` (`photo`,
-    `experience[i].image`, `projects[i].image`). Re-running CV generation **preserves `photo`**.
+    `experience[i].image`, `projects[i].image`). Re-running CV generation **preserves `photo`** and
+    **deletes the old per-item image files** (`experience`/`projects` images). It deletes them only
+    **after** `SaveChangesAsync` succeeds, never touches the preserved photo, and a failed delete is
+    logged without failing the request (the worst case is an orphan file, never a broken image).
 - **CV → AI generation pipeline**, fully working:
   - Pipeline: upload PDF → **PdfPig** extracts text → **Groq** LLM → **validate + normalize**
     JSON → save to `Portfolios.Content` (+ `Headline` lifted into its own column).
@@ -132,14 +135,14 @@ model is scaffolded from the DB — NOT code-first migrations).
 
 ### What's NEXT (backend) 🔜 — CURRENT FOCUS: Frontend (build-your-own flow)
 The backend is essentially feature-complete for v1. Remaining work:
-1. **Frontend** (React 19 + Vite, `/frontend`) — the big one now: migrate the SPA to **cookie auth +
-   CSRF** (same-origin proxy, drop token storage, `/me`, `/csrf`, `X-XSRF-TOKEN` header), then build
-   the **email-confirmation** and **forgot/reset-password** pages. **Claude builds the frontend** —
-   the full spec is in `frontend/CLAUDE.md`.
+1. ~~**Frontend** cookie-auth + CSRF migration, email-confirmation and forgot/reset-password pages~~
+   — ✅ DONE (Dec 2026, see `frontend/CLAUDE.md`). Not yet tested end-to-end in a browser.
 2. **Hardening (later, pre-production):** rate-limit `forgot-password` / `resend-confirmation` /
    `login`, swap `Console.WriteLine` logging for `ILogger`, move storage to Cloudflare R2, move
    remaining secrets (JWT key, connection string, SMTP) to env vars, and point the `*UrlBase` configs
-   at the real domain.
+   at the real domain. Add an **orphan-image sweep job**: it deletes files in each user's
+   `ImageUploads/<username>/` folder that their `Content` no longer references. That covers images
+   uploaded in the editor and never saved, and images replaced without a `DeleteImage` call.
 
 **DONE recently:** admin users API, image upload + delete (per-user folders), email-based password
 reset, email confirmation (login blocked until confirmed), httpOnly-cookie auth, CSRF protection.
@@ -252,9 +255,11 @@ frontend** while Junaid focuses on the backend and gives design/content directio
      re-upload needed), with **Edit**, **Re-upload CV**, **View public page**, **Copy share link**,
      and **Log out**. Shows the upload form only if the user has no portfolio yet.
    - ✅ **Edit page (`/build/edit`)** — form over the portfolio JSON → `PUT /api/Portfolio/EditPortfolio`.
-   - ✅ **Token refresh** — `authFetch()` (`frontend/src/api/apiClient.js`) retries a 401 once after
-     calling `/refresh-token`; if that fails it clears the session and sends the user to `/login`.
-3. ✅ Frontend talks to the backend (auth + CV generate working end-to-end; CORS configured).
+   - ✅ **Cookie auth + CSRF** — no tokens in JS. `AuthProvider` keeps `{ username, role }` in memory
+     (restored via `/me`); `authFetch()` sends the CSRF header, refreshes once on 401, and on failure
+     the user is sent to `/login`.
+   - ✅ **Email confirmation** (`/confirm-email`, resend on login 403) and **forgot/reset password**.
+3. ✅ Frontend talks to the backend same-origin through the Vite proxy (`/api`, `/ImageUploads`).
 
 ### Decisions (made)
 - **Public share page is STATIC (read-only).** `/PortfolioBuilder/<username>` is what a user shares
@@ -263,8 +268,7 @@ frontend** while Junaid focuses on the backend and gives design/content directio
 - **Token storage — httpOnly cookies (backend DONE, frontend migration TO BUILD).** JavaScript (and
   therefore any XSS bug) can never read the tokens. Chosen design: **same-origin via the Vite proxy**
   (not cross-origin `SameSite=None` + CORS credentials), so cookies can be `SameSite=Strict` and CORS
-  isn't needed. CSRF is covered by `SameSite=Strict` + the antiforgery double-token. The frontend
-  still stores tokens in `sessionStorage` until VS Code Claude migrates it — see `frontend/CLAUDE.md`.
+  isn't needed. CSRF is covered by `SameSite=Strict` + the antiforgery double-token. **Frontend migrated (Dec 2026).**
 
 ### Still-open decisions
 - None blocking right now.

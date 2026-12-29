@@ -26,6 +26,7 @@ export default function ItemListEditor({
   addLabel,
   onChange,      // (newItems) => void
   onUploadingChange, // passed to image fields, so the page can block Save mid-upload
+  onUploaded,        // passed to image fields (see ImageUploadField)
   locked = false,    // true while an image uploads: no reorder/remove/add, so the
                      // finished upload lands on the right item
 }) {
@@ -85,6 +86,7 @@ export default function ItemListEditor({
                       value={value}
                       onChange={(path) => updateField(index, field.key, path)}
                       onUploadingChange={onUploadingChange}
+                      onUploaded={onUploaded}
                     />
                   </div>
                 );

@@ -6,15 +6,16 @@
 //
 // The whole form is ONE state object (`draft`). Each section gets its slice
 // and an onChange that replaces just that slice — see updateDraft().
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import AppTopBar from "../components/common/AppTopBar";
 import EditorSection from "../components/editor/EditorSection";
 import ItemListEditor from "../components/editor/ItemListEditor";
 import ImageUploadField from "../components/editor/ImageUploadField";
 import FormField from "../components/auth/FormField";
-import { getPortfolio, updatePortfolio } from "../api/portfolioApi";
-import { getStoredUsername } from "../utils/authStorage";
+import { deleteImage, getPortfolio, updatePortfolio } from "../api/portfolioApi";
+import { collectImagePaths } from "../utils/imageUrl";
+import { useAuth } from "../auth/useAuth";
 import { CONTACT_FIELDS, EMPTY_ITEMS, fromDraft, toDraft } from "../utils/portfolioDraft";
 import "./EditPortfolioPage.css";
 
@@ -58,7 +59,8 @@ const EDUCATION_FIELDS = [
 
 export default function EditPortfolioPage() {
   const navigate = useNavigate();
-  const username = getStoredUsername();
+  const { user } = useAuth(); // RequireAuth guarantees a logged-in user
+  const username = user.username;
 
   const [draft, setDraft] = useState(null);       // null until loaded
   const [loadError, setLoadError] = useState("");
@@ -73,12 +75,26 @@ export default function EditPortfolioPage() {
     setUploadCount((count) => count + (isUploading ? 1 : -1));
   }
 
+  // ---- Image cleanup (so replaced/removed pictures don't pile up on the server) ----
+  // useRef = a value that survives re-renders but doesn't cause one when changed.
+  const savedImages = useRef(new Set());    // paths in the portfolio as saved on the server
+  const uploadedImages = useRef(new Set()); // uploaded on this page, not saved yet
+
+  function handleUploaded(path) {
+    uploadedImages.current.add(path);
+  }
+
+  // Leaving the page (Cancel, Back, a link…) without saving: delete what was
+  // uploaded here, since nothing points at it. After a save the set is empty.
   useEffect(() => {
-    if (!username) navigate("/login", { replace: true });
-  }, [username, navigate]);
+    const uploaded = uploadedImages.current;
+    return () => {
+      uploaded.forEach((path) => deleteImage(path));
+      uploaded.clear();
+    };
+  }, []);
 
   useEffect(() => {
-    if (!username) return;
     let cancelled = false;
 
     getPortfolio(username)
@@ -89,6 +105,7 @@ export default function EditPortfolioPage() {
           navigate("/build", { replace: true });
           return;
         }
+        savedImages.current = collectImagePaths(portfolio.content);
         setDraft(toDraft(portfolio));
       })
       .catch((err) => {
@@ -99,8 +116,6 @@ export default function EditPortfolioPage() {
       cancelled = true;
     };
   }, [username, navigate]);
-
-  if (!username) return null;
 
   // Replace ONE top-level part of the draft, keep the rest.
   // The function form of setDraft (prev => …) always sees the latest state.
@@ -117,19 +132,24 @@ export default function EditPortfolioPage() {
     setSaveError("");
     setSaving(true);
     try {
-      await updatePortfolio(fromDraft(draft));
+      const changes = fromDraft(draft);
+      await updatePortfolio(changes);
+
+      // Saved. NOW (never before — a failed save must not lose a picture)
+      // delete files the portfolio no longer uses: replaced/removed ones, and
+      // uploads that were replaced again before saving.
+      const stillUsed = collectImagePaths(changes.content);
+      for (const path of [...savedImages.current, ...uploadedImages.current]) {
+        if (!stillUsed.has(path)) deleteImage(path);
+      }
+      savedImages.current = stillUsed;
+      uploadedImages.current.clear();
+
       // Back to the dashboard; it shows "Your changes were saved."
       navigate("/build", { state: { saved: true } });
     } catch (err) {
-      if (err.name === "SessionExpiredError") {
-        // Rare: the 1-day refresh token ran out. The edits are lost on
-        // navigation, so say so clearly instead of silently redirecting.
-        setSaveError(
-          "Your session has expired, so the changes couldn't be saved. Copy anything you need, then log in again.",
-        );
-      } else {
-        setSaveError(err.message);
-      }
+      // (An expired session never gets here: RequireAuth sends the user to /login.)
+      setSaveError(err.message);
     } finally {
       setSaving(false);
     }
@@ -162,6 +182,7 @@ export default function EditPortfolioPage() {
                 value={draft.photo}
                 onChange={(path) => updateDraft("photo", path)}
                 onUploadingChange={handleUploadingChange}
+                onUploaded={handleUploaded}
               />
               <FormField label="Headline" htmlFor="edit-headline" hint="e.g. Senior .NET Engineer">
                 <input
@@ -211,6 +232,7 @@ export default function EditPortfolioPage() {
                 onChange={(items) => updateDraft("experience", items)}
                 onUploadingChange={handleUploadingChange}
                 locked={uploading}
+                onUploaded={handleUploaded}
               />
             </EditorSection>
 
@@ -225,6 +247,7 @@ export default function EditPortfolioPage() {
                 onChange={(items) => updateDraft("projects", items)}
                 onUploadingChange={handleUploadingChange}
                 locked={uploading}
+                onUploaded={handleUploaded}
               />
             </EditorSection>
 

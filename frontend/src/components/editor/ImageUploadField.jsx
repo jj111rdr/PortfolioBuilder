@@ -23,6 +23,7 @@ export default function ImageUploadField({
   hint,              // e.g. "Best: 600 × 600 px"
   shape = "wide",
   onUploadingChange, // (isUploading) => void — lets the page block Save mid-upload
+  onUploaded,        // (path) => void — every new file, so unused ones can be cleaned up
 }) {
   const inputId = useId(); // a unique id for <label htmlFor>, even in lists
   // useRef = a handle on the real DOM <input>, so a styled button can open it.
@@ -62,6 +63,7 @@ export default function ImageUploadField({
     try {
       const path = await uploadImage(file);
       if (!toImageSrc(path)) throw new Error("The server returned an unexpected image address.");
+      onUploaded?.(path);
       latestOnChange.current(path);
     } catch (err) {
       setError(err.message);

@@ -9,7 +9,8 @@ namespace Portfolio_Builder.Services;
 public class PortfolioService(
     AppDbContext context,
     IConfiguration configuration,
-    ICvParsingService cvParsingService) : IPortfolioService
+    ICvParsingService cvParsingService,
+    IHandleImagesService handleImageService) : IPortfolioService
 {
     public async Task<PortfolioResultDto> CreatePortfolioAsync(string username)
     {
@@ -137,9 +138,11 @@ public class PortfolioService(
         // OLD Content JSON (added via edit, not produced by the CV), so capture it BEFORE
         // we overwrite Content. (Per-item images aren't preserved — those items change.)
         string? existingPhoto = null;
+        List<string> oldItemImages = [];
         if (!string.IsNullOrWhiteSpace(portfolio.Content))
         {
             existingPhoto = JsonNode.Parse(portfolio.Content)?["photo"]?.ToString();
+            oldItemImages = GetItemImageUrls(portfolio.Content);
         }
 
         // Headline has its own column (matching the Edit API), so lift it OUT of the
@@ -165,6 +168,38 @@ public class PortfolioService(
         portfolio.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync(ct);
 
+        foreach (var url in oldItemImages.Where(u => u != existingPhoto))
+        {
+            try
+            {
+                await handleImageService.DeleteImageAsync(url, username);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Image cleanup failed for {url}: {ex.Message}");
+            }
+        }
+
         return PortfolioResultDto.Success(portfolio);
+    }
+    private static List<string> GetItemImageUrls(string? contentJson)
+    {
+        var urls = new List<string>();
+        if (string.IsNullOrWhiteSpace(contentJson)) 
+            return urls;
+
+        var root = JsonNode.Parse(contentJson);
+        foreach (var section in new[] { "experience", "projects" })
+        {
+            if (root?[section] is not JsonArray items) 
+                continue;
+            foreach (var item in items)
+            {
+                var url = item?["image"]?.ToString();
+                if (!string.IsNullOrWhiteSpace(url)) 
+                    urls.Add(url);
+            }
+        }
+        return urls;
     }
 }

@@ -3,23 +3,30 @@
 > Read this when working inside `/frontend`. For the overall project (backend, DB, product
 > vision), see the root `../CLAUDE.md`. This file covers the frontend only.
 
-## 🚨 START HERE — current work (in this order)
+## Current state
 
-The backend switched to **httpOnly-cookie auth + CSRF protection**. The frontend still uses the old
-`sessionStorage` + `Authorization: Bearer` model, so **login/most calls are broken until migrated**.
-Do these in order:
+✅ **DONE (Dec 2026):** cookie-auth + CSRF migration, email-confirmation flow, forgot/reset password
+pages, and `DeleteImage` cleanup. No frontend auth work is pending. The sections below are kept as
+the reference for how it works.
 
-1. **Cookie-auth migration** — see "Auth model (cookie-based) — MIGRATION TO BUILD" below.
-2. **Email-confirmation flow** — signup message, `/confirm-email` page, login 403 + resend.
-3. **Forgot / reset password pages.**
-4. *(optional)* call `DeleteImage` when an image is removed/replaced.
+**How auth is built now:**
+- `src/auth/`: `AuthProvider` (in-memory `{ username, role }`, restored on start via `getMe()` → then
+  `fetchCsrfToken()`), `useAuth()` hook, `RequireAuth` route guard (`adminOnly` prop) used in `App.jsx`.
+  While the first `/me` is pending, RequireAuth shows "Loading…" (so a reload doesn't bounce to /login).
+- `api/apiClient.js`: `authFetch` (no Bearer; CSRF header on mutations; 401 → shared `refreshOnce()`
+  → retry; refresh fails → `setSessionExpiredHandler` callback clears the user → RequireAuth redirects to
+  `/login` with `sessionExpired`; 403 "CSRF validation failed." → `fetchCsrfToken()` + retry once).
+- `authApi.getMe()` does its OWN 401→refresh→retry (not authFetch), so a never-logged-in visitor
+  doesn't trigger the "session expired" flow. A logged-out visit therefore shows two 401s in the
+  network tab (/me, /refresh-token) — expected.
+- Edit page image cleanup: on Save, deletes (previously saved ∪ uploaded-this-visit) − still used;
+  on leaving without saving (unmount), deletes the unsaved uploads.
 
 ## What this is
 
 The web frontend for **Portfolio Builder**. Two parts:
 1. **Junaid's own portfolio** — a single-page showcase (DONE). This is what loads at the site root.
-2. **"Build your own portfolio" flow** — register / login / CV upload / edit (BUILT; auth layer needs
-   the cookie migration below). Consumes the backend ASP.NET Core auth + portfolio APIs.
+2. **"Build your own portfolio" flow** — register / login / CV upload / edit (BUILT, on cookie auth). Consumes the backend ASP.NET Core auth + portfolio APIs.
 
 ## Stack
 
@@ -68,6 +75,7 @@ src/
 │   ├── portfolio/CvUploadForm   PDF picker + upload → onGenerated(portfolio)
 │   └── editor/EditorSection, ItemListEditor (config-driven list editor: add/remove/reorder),
 │       ImageUploadField (one optional image: preview + upload-on-select)
+├── auth/            ← AuthProvider (who is logged in), useAuth(), RequireAuth (route guard)
 ├── pages/           ← one component per ROUTE
 │   ├── HomePage.jsx            "/"        — Junaid's portfolio (composes the sections)
 │   ├── LoginPage.jsx           "/login"
@@ -77,17 +85,15 @@ src/
 │   ├── EditPortfolioPage.jsx   "/build/edit" — form over the portfolio JSON → PUT EditPortfolio
 │   ├── AdminPage.jsx           "/admin"   — read-only users table (admin only)
 │   ├── PublicPortfolioPage.jsx "/PortfolioBuilder/:username" — PUBLIC, STATIC, read-only share page
-│   ├── (TO BUILD) ConfirmEmailPage.jsx   "/confirm-email"
-│   ├── (TO BUILD) ForgotPasswordPage.jsx "/forgot-password"
-│   └── (TO BUILD) ResetPasswordPage.jsx  "/reset-password"
+│   ├── ConfirmEmailPage.jsx    "/confirm-email"   (POSTs the token once; resend form on failure)
+│   ├── ForgotPasswordPage.jsx  "/forgot-password"
+│   └── ResetPasswordPage.jsx   "/reset-password"
 ├── api/             ← the ONLY place that calls the backend (pages never fetch directly)
-│   ├── apiClient.js     authFetch() — TO MIGRATE (see below)
-│   ├── authApi.js       loginUser / registerUser / refreshTokens — TO MIGRATE
+│   ├── apiClient.js     authFetch (cookies + CSRF + refresh), fetchCsrfToken, refreshOnce
+│   ├── authApi.js       login / getMe / logout / register / confirm / resend / forgot / reset
 │   ├── adminApi.js      getUsers()
 │   └── portfolioApi.js  generatePortfolioFromCv / getPortfolio (null on 404) / updatePortfolio /
-│                        uploadImage
-├── utils/authStorage.js  ⚠️ OLD: tokens in sessionStorage — to be replaced (see migration)
-├── utils/jwt.js          ⚠️ OLD: decodes the JWT for userId/role — to be DELETED (see migration)
+│                        uploadImage / deleteImage
 ├── utils/portfolioDraft.js toDraft()/fromDraft(): portfolio JSON ⇄ edit-form state
 ├── utils/imageUrl.js     toImageSrc(): validated stored image path → URL for <img>
 ├── utils/dates.js        treats timezone-less backend timestamps as UTC
@@ -112,7 +118,7 @@ Icons: **react-icons** (`react-icons/fa6`, Font Awesome).
 
 ---
 
-## Auth model (cookie-based) — MIGRATION TO BUILD 🔜
+## Auth model (cookie-based) ✅ BUILT (original spec, kept for reference)
 
 ### Why (the short version)
 Tokens in `sessionStorage` are readable by any JavaScript on the page, so a single XSS bug (a bad
@@ -209,7 +215,7 @@ refresh cookie won't be attached and refresh silently fails.
 
 ---
 
-## Email confirmation (TO BUILD) 🔜
+## Email confirmation ✅ BUILT
 
 New accounts must confirm their email before they can log in.
 
@@ -225,7 +231,7 @@ New accounts must confirm their email before they can log in.
     effect in dev — a second call fails because the token is single-use).
   - **200** → "Your email is confirmed" + link to `/login`. **400** → the error + the resend form.
 
-## Password reset (TO BUILD) 🔜
+## Password reset ✅ BUILT
 
 Two public (no-auth) pages + a "Forgot password?" link on the Login page.
 
@@ -269,7 +275,7 @@ Any social URL left starting with `TODO` is auto-hidden, so nothing broken rende
 
 ---
 
-## Admin dashboard ✅ BUILT (update for cookie auth)
+## Admin dashboard ✅ BUILT (on cookie auth)
 
 ONE login endpoint for everyone; after login, admin → `/admin`, user → `/build`. **Change:** the
 admin check must come from `/me`'s `role` (not the JWT — `utils/jwt.js` is being deleted). `/admin`
@@ -285,7 +291,7 @@ the admin.
 - **Constraints — do NOT add:** delete-user, editing other users' portfolios, any destructive control.
   The admin edits his own portfolio in code (`src/data/*.js`). Read-only, informational.
 
-## Image uploads ✅ BUILT (update for same-origin)
+## Image uploads ✅ BUILT (same-origin)
 
 `components/editor/ImageUploadField` (preview + Upload/Replace/Remove, uploads on select). 1 profile
 photo (`content.photo`), 1 image per experience (`experience[i].image`), 1 per project
@@ -302,7 +308,8 @@ photo (`content.photo`), 1 image per experience (`experience[i].image`), 1 per p
   caller's own files, needs the CSRF header). Call it on Remove/Replace **after** the new state is
   saved, so a failure never leaves the user without an image.
 - Re-uploading a CV regenerates the portfolio: `content.photo` is **preserved**, per-item images are
-  cleared — warn before re-upload.
+  cleared — warn before re-upload. **The backend deletes those cleared image files itself** (inside
+  `GenerateFromCv`), so the frontend must NOT call `DeleteImage` for them.
 
 ## Teaching note
 Junaid is learning JS/React from near-zero. Explain new concepts (hooks, props, state, fetch,

@@ -10,6 +10,13 @@ using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var jwtKey = builder.Configuration["AppSettings:Token"];
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+{
+    throw new InvalidOperationException(
+        "AppSettings:Token is missing or too short. Set it in appsettings.Development.json (dev) " +
+        "or the AppSettings__Token environment variable (production).");
+}
 // The Groq key comes from appsettings.Development.json (gitignored), which the
 // framework loads automatically in the Development environment.
 

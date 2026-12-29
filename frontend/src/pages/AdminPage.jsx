@@ -2,7 +2,8 @@
 //
 // Who gets here: LoginPage sends an admin here right after login.
 // Guarding it (two layers):
-//   1. In the browser (UX): not logged in -> /login, not admin -> /build.
+//   1. In the browser (UX): <RequireAuth adminOnly> in App.jsx —
+//      not logged in -> /login, not admin -> /build.
 //   2. On the server (SECURITY): GET /api/AdminUser/get-users requires the
 //      "admin" role. If someone fakes their way onto this page, the API
 //      answers 403 and we send them to /build — they never see any data.
@@ -14,7 +15,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import AppTopBar from "../components/common/AppTopBar";
 import { getUsers } from "../api/adminApi";
-import { clearAuthSession, getStoredUsername, isAdmin } from "../utils/authStorage";
+import { useAuth } from "../auth/useAuth";
 import { formatDateOnly, formatDateTime } from "../utils/dates";
 import "./AdminPage.css";
 
@@ -26,20 +27,12 @@ function publicUrlFor(username) {
 
 export default function AdminPage() {
   const navigate = useNavigate();
-  const username = getStoredUsername();
-  const admin = isAdmin();
+  const { logout } = useAuth();
 
   const [data, setData] = useState(null); // { totalUsers, users } once loaded
   const [error, setError] = useState("");
 
-  // Layer 1 — the browser-side gate.
   useEffect(() => {
-    if (!username) navigate("/login", { replace: true });
-    else if (!admin) navigate("/build", { replace: true });
-  }, [username, admin, navigate]);
-
-  useEffect(() => {
-    if (!username || !admin) return;
     let cancelled = false;
 
     getUsers()
@@ -61,13 +54,11 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [username, admin, navigate]);
-
-  if (!username || !admin) return null;
+  }, [navigate]);
 
   function handleLogout() {
-    clearAuthSession();
     navigate("/");
+    logout();
   }
 
   return (
