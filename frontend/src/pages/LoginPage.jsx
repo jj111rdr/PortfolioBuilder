@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
+import PasswordInput from "../components/auth/PasswordInput";
 import ResendConfirmationForm from "../components/auth/ResendConfirmationForm";
 import { useAuth } from "../auth/useAuth";
 
@@ -87,9 +88,8 @@ export default function LoginPage() {
         </FormField>
 
         <FormField label="Password" htmlFor="login-password">
-          <input
+          <PasswordInput
             id="login-password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

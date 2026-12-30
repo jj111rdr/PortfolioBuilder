@@ -73,6 +73,16 @@ model is scaffolded from the DB — NOT code-first migrations).
 - **Same-origin by design:** in dev the Vite proxy forwards `/api` (and `/ImageUploads`) to the
   backend, so the browser only talks to `localhost:5173`. **CORS has been removed** — it isn't needed
   same-origin, and avoiding it lets cookies be `SameSite=Strict`.
+- **Production = ONE app serving the React SPA.** `dotnet publish` runs the `PublishReactApp` target in
+  the `.csproj` (`npm install` only if `node_modules` is missing, then `npm run build`) and copies
+  `frontend/dist` into the **published** `wwwroot` (the source `wwwroot` is never touched). `Program.cs`
+  ends with `app.Map("/api/{**rest}", ...)` → real 404 for unknown API URLs, then
+  `MapFallbackToFile("index.html")` with `Cache-Control: no-cache` so React Router handles `/build`,
+  `/PortfolioBuilder/<user>`, etc. Dev is unchanged (Vite on :5173). **Never use `npm ci` in the build:**
+  it deletes `node_modules`, which fails on Windows (and wrecks the folder) while Vite is running.
+- **Publish hygiene:** `dotnet publish` ignores `.gitignore`. The `.csproj` sets
+  `CopyToPublishDirectory="Never"` for `appsettings.Development.json`, `API Key Groq.json`, the Postman
+  collection, `frontend/**` and `wwwroot/ImageUploads/**`. Add any new local-only file there too.
 - **Email confirmation**, fully working: new accounts have `EmailConfirmed = false`; a 24h token
   (`EmailConfirmation:TokenLifetimeHours`, hashed like the reset token) is emailed as a link to
   `EmailConfirmation:ConfirmUrlBase?token=...`; login is **blocked (403)** until confirmed; resend is
@@ -190,37 +200,54 @@ be in Postman's **Cookies → Domains Allowlist**.
 
 ## Database
 
-- **Server:** `localhost` (default instance), DB name **`Portfolio_Builder`**.
-  Connection string in `appsettings.json` → `Server=localhost;Initial Catalog=Portfolio_Builder;...`.
-- **Schema scripts** live in `/Database` (run in order): `01_Create_Users.sql`,
-  `02_Create_Portfolios.sql`, `03_Promote_Admin.sql`, `04_Alter_Portfolios_AddContent.sql`
-  (adds `Headline`, `Content` NVARCHAR(MAX) + `ISJSON` check, `UpdatedAt`),
-  `05_Alter_Users_AddPasswordReset.sql`, `06_Alter_Users_AddEmailConfirmation.sql`.
-- **SQL Server:** now **Developer Edition** (upgraded from Express), default instance `localhost`.
-- **Workflow:** edit SQL → run in SSMS → re-scaffold EF model with `Scaffold-DbContext`, then delete
-  the `OnConfiguring` block it re-adds.
-- **Scaffold deadlock gotcha:** `Scaffold-DbContext` builds the project first. If code already uses a
-  column the entity doesn't have yet, the build fails and scaffold can't run. Break the cycle by
-  hand-adding the property to the entity (or commenting out the new code), then scaffold.
+- **Engine: SQLite** (migrated from SQL Server, Dec 2026). A single file, `Portfolio_Builder.db`, in the
+  project root (gitignored, like `*.db-wal` / `*.db-shm`). Chosen because the free hosting VMs can't
+  run SQL Server (ARM / 1 GB RAM) and 2 tables don't need a DB server. Provider package:
+  `Microsoft.EntityFrameworkCore.Sqlite`; `Program.cs` uses `UseSqlite`.
+- **Connection string:** `Data Source=Portfolio_Builder.db;Foreign Keys=True`. `Foreign Keys=True` is
+  REQUIRED: SQLite ignores FKs (and so the cascade delete) unless each connection enables them. The
+  relative path resolves against the working directory; production sets an absolute path through the
+  `ConnectionStrings__DefaultConnection` env var.
+- **Schema:** `Database/Sqlite/01_Schema.sql` (the source of truth, committed). `02_Data.local.sql` and
+  `Portfolio_Builder_DBscripts.sql` hold real user data and are **gitignored, never commit them**. The old
+  SQL Server scripts `Database/01-06*.sql` are history only.
+- **SQLite rules the schema relies on (don't undo):**
+  - Declared type names `GUID`, `DATEONLY`, `DATETIME`, `BOOLEAN` make the scaffolder produce
+    `Guid` / `DateOnly` / `DateTime` / `bool`. (Plain `DATE` scaffolds as `DateTime`!)
+  - `COLLATE NOCASE` on `Username`/`Email` keeps uniqueness + lookups case-insensitive (SQLite is
+    case-sensitive by default; SQL Server wasn't).
+  - Lengths, Gender/Role values, username format (`GLOB`), and `json_valid(Content)` are `CHECK`s.
+  - **No DB-generated Ids:** the scaffold marks `Id` `ValueGeneratedNever`, so code MUST set
+    `Id = Guid.NewGuid()` when creating a `User`/`Portfolio`. EF stores Guids as **uppercase** text.
+  - WAL journal mode. **Never back up by copying the .db while the app runs**: use SQLite's backup API /
+    `.backup`.
+- **Tooling:** DB Browser for SQLite (SSMS equivalent). It holds changes in a transaction until
+  **Write Changes**, and scripts run in it must not contain `BEGIN`/`COMMIT`.
+- **Workflow:** edit `01_Schema.sql` (or write an `ALTER`) → apply in DB Browser → **Write Changes** →
+  re-scaffold:
+  `Scaffold-DbContext "Data Source=<full path>\Portfolio_Builder.db" Microsoft.EntityFrameworkCore.Sqlite -OutputDir Entities/Models -ContextDir Entities/Data -Context AppDbContext -Force -NoOnConfiguring`
+- **Scaffold gotchas:** it **builds the project first**, so (a) never delete the generated files before
+  scaffolding (`-Force` overwrites them), and (b) if code uses a column the entity lacks yet, hand-add
+  the property first. Scaffolding while DB Browser has unwritten changes yields an **empty** context.
 
 ### `Users` table (the ACCOUNT)
-`Id` (uniqueidentifier/GUID PK), `FirstName`, `LastName`, `DateOfBirth` (date),
+`Id` (GUID PK, set in code), `FirstName`, `LastName`, `DateOfBirth` (DateOnly),
 `Gender` (Male/Female/Prefer not to say), `Email` (unique), `Username` (unique, GitHub rules),
 `PasswordHash`, `Role` (`user`/`admin`), `RefreshToken`, `RefreshTokenExpireTime`, `CreatedAt`,
-`PasswordResetTokenHash`, `PasswordResetTokenExpiry`, `EmailConfirmed` (bit, default 0),
+`PasswordResetTokenHash`, `PasswordResetTokenExpiry`, `EmailConfirmed` (bool, default 0),
 `EmailConfirmationTokenHash`, `EmailConfirmationTokenExpiry`.
 
 ### `Portfolios` table (the PUBLIC CONTENT) — 1 user → 0..1 portfolio
 `Id` (GUID PK), `Username` (FK → Users.Username, unique), `FullName`, `PortfolioLink` (unique),
-`CreatedAt`, `Headline` (the AI-generated title, editable), `Content` (NVARCHAR(MAX), the portfolio
-JSON — ISJSON-checked), `UpdatedAt`. Deleting a user cascades to their portfolio.
+`CreatedAt`, `Headline` (the AI-generated title, editable), `Content` (TEXT, the portfolio
+JSON — `json_valid`-checked), `UpdatedAt`. Deleting a user cascades to their portfolio.
 
 ---
 
 ## Code Conventions (match these)
 
 - **Layered:** `Controller` (thin — HTTP only) → `Service` (interface + impl, business logic + DB)
-  → `AppDbContext` (EF) → SQL Server.
+  → `AppDbContext` (EF) → SQLite.
 - **Folder layout:** `Controllers/`, `Services/` (with `I<Name>Service` interfaces),
   `Entities/{Data,Models,DTOs}/`.
 - **File-scoped namespaces** (`namespace X;`), primary constructors for DI

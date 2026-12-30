@@ -49,6 +49,7 @@ public class AuthenticationService(AppDbContext context, IConfiguration configur
         }
         var newUser = new User
         {
+            Id = Guid.NewGuid(),
             FirstName = createUserDto.FirstName,
             LastName = createUserDto.LastName,
             DateOfBirth = createUserDto.DateOfBirth,

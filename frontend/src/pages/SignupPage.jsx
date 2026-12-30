@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
+import PasswordInput from "../components/auth/PasswordInput";
 import { registerUser } from "../api/authApi";
 import PasswordChecklist from "../components/auth/PasswordChecklist";
 import { GENDERS, todayIso, validateSignup } from "../utils/signupValidation";
@@ -142,14 +143,14 @@ export default function SignupPage() {
         </FormField>
 
         <FormField label="Password" htmlFor="password" error={errors.password}>
-          <input id="password" name="password" type="password" autoComplete="new-password"
+          <PasswordInput id="password" name="password" autoComplete="new-password"
             aria-describedby="password-rules" value={form.password} onChange={handleChange} />
         </FormField>
 
         <PasswordChecklist id="password-rules" password={form.password} />
 
         <FormField label="Confirm password" htmlFor="confirmPassword" error={errors.confirmPassword}>
-          <input id="confirmPassword" name="confirmPassword" type="password"
+          <PasswordInput id="confirmPassword" name="confirmPassword"
             autoComplete="new-password" value={form.confirmPassword} onChange={handleChange} />
         </FormField>
 

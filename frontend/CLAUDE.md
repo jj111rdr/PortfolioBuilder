@@ -71,6 +71,8 @@ src/
 │   │   ├── AuthLayout.jsx/.css   shell for login/signup (top bar + centered card; shared
 │   │   │                         .auth-form / .auth-submit / .auth-alert styles live here)
 │   │   └── FormField.jsx/.css    label + input/textarea + error/hint (also used by the editor)
+│   │   (also PasswordInput — password box with a show/hide eye; use it for EVERY password field —
+│   │    PasswordChecklist, ResendConfirmationForm)
 │   ├── portfolio/PortfolioView  renders a generated portfolio (dashboard preview + public page)
 │   ├── portfolio/CvUploadForm   PDF picker + upload → onGenerated(portfolio)
 │   └── editor/EditorSection, ItemListEditor (config-driven list editor: add/remove/reorder),

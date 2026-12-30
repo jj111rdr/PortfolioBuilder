@@ -18,7 +18,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.11" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.11">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -30,7 +30,47 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Folder Include="Entities\Data\" />
     <Folder Include="wwwroot\ImageUploads\" />
   </ItemGroup>
+
+  <!--
+    PUBLISH HYGIENE. `dotnet publish` ignores .gitignore: by default it copies every *.json
+    in the project (and all of wwwroot). These lines keep secrets, local data and dev-only
+    files OUT of the folder we upload to the server.
+  -->
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <Content Update="API Key Groq.json" CopyToPublishDirectory="Never" />
+    <Content Update="*.postman_collection.json" CopyToPublishDirectory="Never" />
+    <Content Update="frontend\**" CopyToPublishDirectory="Never" />
+    <!-- User uploads live on the server; never ship the dev machine's test pictures. -->
+    <Content Update="wwwroot\ImageUploads\**" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <!--
+    SERVE THE REACT APP FROM THIS API (one app, one origin in production).
+    On `dotnet publish`, build the React app and copy frontend/dist into the PUBLISHED
+    wwwroot. The source wwwroot is never touched, so wwwroot/ImageUploads stays safe, and
+    in development Vite keeps serving the frontend exactly as before.
+  -->
+  <PropertyGroup>
+    <SpaRoot>frontend\</SpaRoot>
+  </PropertyGroup>
+
+  <Target Name="PublishReactApp" AfterTargets="ComputeFilesToPublish">
+    <!-- Install packages only if missing. (`npm ci` would delete node_modules first, which fails
+         on Windows while the Vite dev server has those files open.) -->
+    <Exec WorkingDirectory="$(SpaRoot)" Command="npm install" Condition="!Exists('$(SpaRoot)node_modules')" />
+    <Exec WorkingDirectory="$(SpaRoot)" Command="npm run build" />
+    <ItemGroup>
+      <ReactDistFiles Include="$(SpaRoot)dist\**" />
+      <ResolvedFileToPublish Include="@(ReactDistFiles->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">
+        <RelativePath>wwwroot\%(RecursiveDir)%(FileName)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 
 </Project>

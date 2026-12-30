@@ -30,3 +30,13 @@ Thumbs.db
 API Key Groq.json
 *.secret.json
 secrets.json
+
+# Database exports / local data (emails + password hashes) - never commit
+Database/Portfolio_Builder_DBscripts.sql
+Database/Sqlite/*.local.sql
+# SQLite database files (the live data)
+*.db
+*.db-wal
+*.db-shm
+# DB Browser for SQLite project files
+*.sqbpro

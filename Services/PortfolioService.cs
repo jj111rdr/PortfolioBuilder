@@ -36,6 +36,7 @@ public class PortfolioService(
 
         var newPortfolio = new Portfolio
         {
+            Id = Guid.NewGuid(),
             Username = username,
             FullName = fullName,
             PortfolioLink = portfolioLink,
@@ -126,6 +127,7 @@ public class PortfolioService(
             var baseUrl = configuration["PortfolioBuilder:BaseUrl"]?.TrimEnd('/') ?? string.Empty;
             portfolio = new Portfolio
             {
+                Id = Guid.NewGuid(),
                 Username = username,
                 FullName = $"{user.FirstName} {user.LastName}",
                 PortfolioLink = $"{baseUrl}/{username}",

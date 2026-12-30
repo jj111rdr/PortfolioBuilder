@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import AuthLayout from "../components/auth/AuthLayout";
 import FormField from "../components/auth/FormField";
+import PasswordInput from "../components/auth/PasswordInput";
 import PasswordChecklist from "../components/auth/PasswordChecklist";
 import { resetPassword } from "../api/authApi";
 import { PASSWORD_RULES } from "../utils/signupValidation";
@@ -70,9 +71,8 @@ export default function ResetPasswordPage() {
         {error && <p className="auth-alert auth-alert--error" role="alert">{error}</p>}
 
         <FormField label="New password" htmlFor="reset-password">
-          <input
+          <PasswordInput
             id="reset-password"
-            type="password"
             autoComplete="new-password"
             aria-describedby="reset-password-rules"
             value={password}
@@ -82,9 +82,8 @@ export default function ResetPasswordPage() {
         <PasswordChecklist id="reset-password-rules" password={password} />
 
         <FormField label="Confirm new password" htmlFor="reset-confirm">
-          <input
+          <PasswordInput
             id="reset-confirm"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}

@@ -26,7 +26,7 @@ builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IPortfolioService, PortfolioService>();
@@ -129,5 +129,19 @@ app.Use(async (context, next) =>
 });
 
 app.MapControllers();
+
+// ---- Serve the React SPA (production: the published wwwroot holds the built React app) ----
+// An unknown /api/... URL must stay a real 404. Without this line the SPA fallback below
+// would answer it with index.html (HTTP 200), and API bugs would look like "HTML instead of JSON".
+app.Map("/api/{**rest}", () => Results.NotFound());
+
+// Any other URL that isn't a file (/, /build, /PortfolioBuilder/ali, ...) gets index.html, and
+// React Router picks the page in the browser. "no-cache" makes browsers re-check index.html on
+// every visit, so after a redeploy nobody keeps an old copy pointing at deleted JS files.
+// (The hashed JS/CSS files under /assets can be cached; their names change on every build.)
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache"
+});
 
 app.Run();
