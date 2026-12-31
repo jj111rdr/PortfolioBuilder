@@ -4,7 +4,9 @@
   align-items: center;
 }
 
-.socials a {
+/* <a> for links, <button> for the copy-email icon — same round look. */
+.socials a,
+.socials button {
   display: grid;
   place-items: center;
   width: 42px;
@@ -14,11 +16,15 @@
   font-size: 1.1rem; /* icon size — the SVGs scale with font-size */
   color: var(--text-muted);
   background: var(--surface);
+  font-family: inherit;
+  padding: 0;
+  cursor: pointer;
   transition: transform var(--transition), color var(--transition),
     border-color var(--transition);
 }
 
-.socials a:hover {
+.socials a:hover,
+.socials button:hover {
   color: var(--accent);
   border-color: var(--accent);
   transform: translateY(-3px);

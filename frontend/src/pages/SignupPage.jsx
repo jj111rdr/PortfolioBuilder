@@ -136,7 +136,7 @@ export default function SignupPage() {
           label="Username"
           htmlFor="username"
           error={errors.username}
-          hint={`Your portfolio link: junaidjavedjj.com/PortfolioBuilder/${form.username || "username"}`}
+          hint={`Your portfolio link: ${window.location.host}/PortfolioBuilder/${form.username || "username"}`}
         >
           <input id="username" name="username" type="text" autoComplete="username"
             maxLength={39} value={form.username} onChange={handleChange} />

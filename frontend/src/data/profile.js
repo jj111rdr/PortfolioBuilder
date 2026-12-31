@@ -9,7 +9,7 @@ export const profile = {
   // Shown under the name in the hero. Keep it punchy.
   tagline: "Software Engineer",
   roles: [
-    ".NET Developer",
+    ".NET",
     "ASP.NET Core APIs",
     "WinForms / WPF",
     "Azure Associate",
@@ -21,8 +21,8 @@ export const profile = {
   // 2–4 sentences. This is your elevator pitch.
   about: [
     "I'm a Software Engineer specializing in .NET, building both web and desktop products — from ASP.NET Core REST APIs to WinForms and WPF applications.",
-    "Currently a Senior Software Engineer at Powersoft19, where I work on a power-grid monitoring platform: modern .NET backends with MS SQL Server and Entity Framework, secure JWT-authenticated APIs, and real-time device communication over raw Ethernet.",
-    "I'm a Microsoft Certified Azure Administrator Associate (AZ-104) and a certified PEC engineer, with solid fundamentals in HTML, CSS, JavaScript, and SQL — and I'm always quick to pick up new technologies to ship clean, reliable, maintainable software.",
+    "From deploying web applcations to cloud platforms to packaging desktop apps for Windows, I enjoy the full lifecycle of software development.",
+    "I'm a Microsoft Certified Azure Administrator Associate (AZ-104) and a certified PEC engineer, with solid fundamentals in HTML, CSS, JavaScript, NSIS, and SQL as well as leveraging\nlatest tech trends like AI agents and MCP servers — I'm always quick to pick up new technologies to deliver efficient, reliable, maintainable software.",
   ],
 
   // ---- Contact & socials. Replace the TODO placeholders. ----

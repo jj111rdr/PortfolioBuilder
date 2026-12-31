@@ -8,8 +8,8 @@ export const projects = [
     name: "Portfolio Builder",
     featured: true,
     description:
-      "This very project — a full-stack web app. The site you're on showcases my portfolio; visitors can register, log in, upload a CV, and have an AI model generate a portfolio for them. Backend in ASP.NET Core with JWT auth; frontend in React.",
-    tech: ["ASP.NET Core", "C#", "EF Core", "SQL Server", "JWT", "React", "Vite"],
+      "This very site — a full-stack web app that showcases my portfolio and lets anyone upload a CV, have AI agent generate a portfolio from it, and also edit it. With backend developed in ASP .NET Core, front-end in React and self-hosted on an Oracle Cloud Linux server.",
+    tech: ["ASP.NET Core", "C#", "EF Core", "SQLite", "React", "JWT Auth", "AI / LLM", "Oracle Cloud", "Linux"],
     link: null, // TODO: add repo/live link when ready
   },
   {
@@ -26,8 +26,8 @@ export const projects = [
     name: "Road-Cleaning Verification System (Suthra Punjab)",
     featured: true,
     description:
-      "An IoT solution for the Suthra Punjab initiative that verifies roads have actually been cleaned. As Software & Electrical Lead, I led both the embedded hardware and the software — using on-vehicle IoT sensors and GPS to capture and report cleaning activity, giving authorities verifiable proof of coverage. [Please refine this description with the real specifics.]",
-    tech: ["IoT", "Embedded", "GPS", "C#", ".NET"], // TODO: confirm the real stack
+      " A small-team R&D IoT project for the Suthra Punjab initiative that verifies roads have actually been cleaned. As Software & Electrical Lead, I led both the embedded hardware and the software — using on-vehicle IoT sensors and GPS to capture and report cleaning activity, giving authorities verifiable proof of coverage.",
+    tech: ["IoT", "Embedded", "GPS", "HTML", "CSS", "JavaScript"], // TODO: confirm the real stack
     link: null,
   },
   {
@@ -43,7 +43,7 @@ export const projects = [
     featured: false,
     description:
       "A semester project helping a postal company manage employees and compute shortest delivery routes to cut operational costs. Used a hash table for employee records and Dijkstra's algorithm for shortest paths.",
-    tech: ["C++", "Data Structures", "Dijkstra", "Hash Tables"],
+    tech: ["C", "Data Structures", "Dijkstra", "Hash Tables"],
     link: null,
   },
   {

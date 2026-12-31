@@ -1,6 +1,8 @@
 import SocialLinks from "../common/SocialLinks";
 import { buildContactLinks, toSafeWebUrl } from "../../utils/contactLinks";
 import { toImageSrc } from "../../utils/imageUrl";
+import { useCopyWithToast } from "../../hooks/useCopyWithToast";
+import Toast from "../common/Toast";
 import "./PortfolioView.css";
 
 function joinDates(startDate, endDate) {
@@ -185,6 +187,8 @@ function AchievementsList({ items }) {
 
 export default function PortfolioView({ portfolio }) {
   const content = portfolio?.content;
+  // Hooks must run on EVERY render, so this sits above the early return below.
+  const { copy, toast } = useCopyWithToast();
 
   if (!content) {
     return (
@@ -198,7 +202,9 @@ export default function PortfolioView({ portfolio }) {
   // buildContactLinks returns [] and the icon row is hidden.
   const contact = content.contact ?? {};
   const contactLinks = buildContactLinks(contact);
+  // The cleaned address behind the email icon (null if the CV had no valid email).
   const emailLink = contactLinks.find((link) => link.key === "email");
+  const emailAddress = emailLink ? emailLink.href.replace(/^mailto:/, "") : null;
   const photo = toImageSrc(content.photo);
   const displayName = portfolio.fullName || portfolio.username;
 
@@ -230,7 +236,7 @@ export default function PortfolioView({ portfolio }) {
           <p className="portfolio-view__location">📍 {contact.location}</p>
         )}
 
-        {(workSectionId || emailLink) && (
+        {(workSectionId || emailAddress) && (
           <div className="portfolio-view__cta">
             {/* A plain <a href="#id"> scrolls to the element with that id on this page. */}
             {workSectionId && (
@@ -238,15 +244,26 @@ export default function PortfolioView({ portfolio }) {
                 View my work
               </a>
             )}
-            {emailLink && (
-              <a href={emailLink.href} className="btn btn--ghost">
+            {/* Copies the email instead of opening an email app (many visitors
+                have none set up). No email on the CV → no button at all. */}
+            {emailAddress && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => copy(emailAddress, "Email address copied")}
+              >
                 Get in touch
-              </a>
+              </button>
             )}
           </div>
         )}
 
-        <SocialLinks links={contactLinks} className="portfolio-view__socials" />
+        <SocialLinks
+          links={contactLinks}
+          className="portfolio-view__socials"
+          // Same as "Get in touch": copy the address and say so.
+          onEmailClick={(address) => copy(address, "Email address copied")}
+        />
       </header>
 
       <ExperienceList items={content.experience} />
@@ -254,6 +271,8 @@ export default function PortfolioView({ portfolio }) {
       <SkillsList items={content.skills} />
       <EducationList items={content.education} />
       <AchievementsList items={content.achievements} />
+
+      <Toast message={toast} />
     </article>
   );
 }

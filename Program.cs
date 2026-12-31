@@ -7,6 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Portfolio_Builder.Services.Helpers;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -72,7 +74,22 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
 });
 
+// ---- Behind a reverse proxy (Caddy) ----
+// In production Caddy talks HTTPS to visitors, then forwards each request to this app over plain
+// HTTP on the same machine, adding X-Forwarded-Proto: https and X-Forwarded-For: <visitor IP>.
+// Trusting those headers makes Request.IsHttps true again (antiforgery REFUSES non-HTTPS requests
+// because its cookie is Secure) and makes RemoteIpAddress the real visitor (needed for rate
+// limiting later). By default only a proxy on THIS machine (loopback) is trusted, so nobody on the
+// internet can fake "I came over HTTPS" by sending the header themselves.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
 var app = builder.Build();
+
+// Must run FIRST, so everything after it sees the visitor's real scheme and IP.
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -81,6 +98,27 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 app.UseStaticFiles();
+
+// ---- Serve user-uploaded pictures at /ImageUploads/... from wherever they live on disk ----
+// Production keeps them OUTSIDE the app folder (ImageUploadPath:RootPath), so a redeploy can't
+// delete them; UseStaticFiles above only sees wwwroot, so this second mapping serves that folder.
+var uploadsRoot = HandleImageService.ResolveUploadsRoot(app.Configuration, app.Environment);
+Directory.CreateDirectory(uploadsRoot); // PhysicalFileProvider refuses a folder that doesn't exist
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsRoot),
+    RequestPath = "/" + HandleImageService.UrlPrefix(app.Configuration),
+    OnPrepareResponse = ctx =>
+    {
+        var headers = ctx.Context.Response.Headers;
+        // Never let a browser "guess" a different type for a user file (e.g. run it as HTML/script).
+        headers["X-Content-Type-Options"] = "nosniff";
+        // Each upload gets a brand-new GUID file name and is never modified, so browsers may
+        // cache it for a year. Saves bandwidth on the small server.
+        headers.CacheControl = "public, max-age=31536000, immutable";
+    }
+});
+
 app.UseHttpsRedirection();
 
 

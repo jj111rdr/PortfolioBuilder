@@ -3,13 +3,16 @@
 import { FaWhatsapp, FaEnvelope } from "react-icons/fa6";
 import { profile } from "../data/profile";
 import { toEmailHref, toWhatsAppHref } from "../utils/contactLinks";
+import { useCopyWithToast } from "../hooks/useCopyWithToast";
 import SocialLinks from "./common/SocialLinks";
+import Toast from "./common/Toast";
 import "./Contact.css";
 
-// Each card: an icon, a label, the visible value, and where clicking goes.
-//  - WhatsApp: https://wa.me/<number> opens a chat (WhatsApp app on phone/desktop,
-//    or WhatsApp Web).
-//  - Email: mailto: opens the visitor's email app with the address filled in.
+// Each card: an icon, a label, the visible value, and what clicking does.
+//  - WhatsApp: a LINK to https://wa.me/<number>, which opens a chat (the
+//    WhatsApp app on phone/desktop, or WhatsApp Web).
+//  - Email: a BUTTON that copies the address and says so. (A mailto: link
+//    does nothing useful for visitors who have no email app set up.)
 const CHANNELS = [
   {
     key: "whatsapp",
@@ -17,19 +20,20 @@ const CHANNELS = [
     value: profile.whatsapp,
     href: toWhatsAppHref(profile.whatsapp),
     Icon: FaWhatsapp,
-    newTab: true,
   },
   {
     key: "email",
     label: "Email",
     value: profile.email,
-    href: toEmailHref(profile.email),
+    copy: true,
+    valid: Boolean(toEmailHref(profile.email)),
     Icon: FaEnvelope,
-    newTab: false,
   },
-].filter((channel) => channel.href); // hide any channel left blank in profile.js
+].filter((channel) => channel.href || channel.valid); // hide any left blank in profile.js
 
 export default function Contact() {
+  const { copy, toast } = useCopyWithToast();
+
   return (
     <section id="contact" className="contact">
       <div className="contact__inner">
@@ -43,24 +47,43 @@ export default function Contact() {
         </p>
 
         <div className="contact__channels">
-          {CHANNELS.map(({ key, label, value, href, Icon, newTab }) => (
-            <a
-              key={key}
-              href={href}
-              className={`contact__channel contact__channel--${key}`}
-              {...(newTab && { target: "_blank", rel: "noopener noreferrer" })}
-            >
-              <Icon className="contact__channel-icon" aria-hidden="true" />
-              <span className="contact__channel-text">
-                <span className="contact__channel-label">{label}</span>
-                <span className="contact__channel-value">{value}</span>
-              </span>
-            </a>
-          ))}
+          {CHANNELS.map(({ key, label, value, href, copy: copies, Icon }) => {
+            const body = (
+              <>
+                <Icon className="contact__channel-icon" aria-hidden="true" />
+                <span className="contact__channel-text">
+                  <span className="contact__channel-label">
+                    {label}
+                    {copies && <span className="contact__channel-hint"> · click to copy</span>}
+                  </span>
+                  <span className="contact__channel-value">{value}</span>
+                </span>
+              </>
+            );
+            const className = `contact__channel contact__channel--${key}`;
+
+            // A button for actions (copy), a link for going somewhere (WhatsApp).
+            return copies ? (
+              <button
+                key={key}
+                type="button"
+                className={className}
+                onClick={() => copy(value, "Email address copied")}
+              >
+                {body}
+              </button>
+            ) : (
+              <a key={key} href={href} className={className} target="_blank" rel="noopener noreferrer">
+                {body}
+              </a>
+            );
+          })}
         </div>
 
         <SocialLinks className="contact__socials" />
       </div>
+
+      <Toast message={toast} />
     </section>
   );
 }

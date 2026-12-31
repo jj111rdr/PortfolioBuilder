@@ -1,8 +1,10 @@
 .hero {
-  min-height: 100vh;
+  /* No forced full-screen height: the hero is as tall as its content, so
+     there is no empty band between the social icons and "About Me".
+     Top padding clears the fixed navbar. */
   display: flex;
   align-items: center;
-  padding: 120px 24px;
+  padding: 140px 24px 40px;
   position: relative;
   overflow: hidden;
 }

@@ -71,6 +71,8 @@ img {
   font-weight: 600;
   font-size: 0.95rem;
   border: 1px solid transparent;
+  font-family: inherit;   /* so a <button class="btn"> matches an <a class="btn"> */
+  line-height: inherit;
   cursor: pointer;
   transition: transform var(--transition), background-color var(--transition),
     border-color var(--transition);

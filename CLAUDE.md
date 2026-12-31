@@ -5,16 +5,21 @@
 
 ## The Big Idea
 
+> **Domain (decided Dec 2026): `junaidjavedjj.duckdns.org`** — a free DuckDNS subdomain (budget: 0 PKR/month),
+> A-record → the Oracle VM `129.225.103.219`. The DuckDNS account token is a secret (it can repoint the
+> domain): never commit it. Changing domain later = `PortfolioBuilder:BaseUrl` + the `*UrlBase` configs +
+> an `UPDATE Portfolios SET PortfolioLink = REPLACE(...)` (links are stored with the full domain).
+
 **Portfolio Builder** is a web app by **Junaid Javed** that does two things.
 **Working name: "JJ website"** — use this name when talking about the site as a whole (its users,
 "not a JJ website user", etc.).
 
-1. **Showcases Junaid's own portfolio** at the site root (`junaidjavedjj.com`) — who he is,
+1. **Showcases Junaid's own portfolio** at the site root (`junaidjavedjj.duckdns.org`) — who he is,
    where he's from, job experience, university & personal projects, and links to LinkedIn,
    Facebook, Instagram, and email.
 2. **Lets any visitor "Build your own portfolio."** A visitor registers, logs in, uploads
    their CV, and an **LLM/AI API** parses the CV and generates a portfolio for them, published at
-   `https://junaidjavedjj.com/PortfolioBuilder/<username>`. They can then **edit** it, upload a
+   `https://junaidjavedjj.duckdns.org/PortfolioBuilder/<username>`. They can then **edit** it, upload a
    **profile picture** (optional), and **save**. They can log back in later to edit, re-upload a
    new CV, or change the photo.
 
@@ -23,7 +28,7 @@
 - **Only Junaid** has role **`admin`** (assigned directly in the DB — there is deliberately no
   "register as admin" endpoint).
 - When the **admin logs in**, he sees a table of all users: **Username, Full Name, Portfolio Link**,
-  and can edit his own portfolio (which updates `junaidjavedjj.com`).
+  and can edit his own portfolio (which updates `junaidjavedjj.duckdns.org`).
 
 ## About the developer (context for how to help)
 
@@ -73,6 +78,10 @@ model is scaffolded from the DB — NOT code-first migrations).
 - **Same-origin by design:** in dev the Vite proxy forwards `/api` (and `/ImageUploads`) to the
   backend, so the browser only talks to `localhost:5173`. **CORS has been removed** — it isn't needed
   same-origin, and avoiding it lets cookies be `SameSite=Strict`.
+- **Behind Caddy (reverse proxy):** `UseForwardedHeaders` runs FIRST in `Program.cs` and trusts
+  `X-Forwarded-Proto`/`-For` from **loopback only**. Required: antiforgery throws (500) on any request it
+  doesn't see as HTTPS, and Caddy forwards to the app over plain HTTP. So the app must listen on
+  localhost only, and every request must come through Caddy.
 - **Production = ONE app serving the React SPA.** `dotnet publish` runs the `PublishReactApp` target in
   the `.csproj` (`npm install` only if `node_modules` is missing, then `npm run build`) and copies
   `frontend/dist` into the **published** `wwwroot` (the source `wwwroot` is never touched). `Program.cs`
@@ -116,8 +125,12 @@ model is scaffolded from the DB — NOT code-first migrations).
   - `POST /api/Portfolio/GenerateFromCv` — `[Authorize]`, the CV→AI feature (see below).
   - `POST   /api/Portfolio/UploadImage` — `[Authorize]`, multipart `file`. Validates type
     (jpg/jpeg/png/webp by extension **and** content-type) + 3 MB cap, GUID filename, stores under
-    `wwwroot/ImageUploads/<username>/`, returns the public URL (root-relative, e.g.
-    `/ImageUploads/<username>/<guid>.jpg`). username from JWT.
+    `<uploads root>/<username>/`, returns the public URL (root-relative, e.g.
+    `/ImageUploads/<username>/<guid>.jpg`). username from JWT. **Uploads root** =
+    `ImageUploadPath:RootPath` (production: `/var/lib/portfoliobuilder/uploads`, OUTSIDE the app so
+    deploys can't wipe pictures) or, when empty (dev), `wwwroot/ImageUploads`. Resolved in ONE place,
+    `HandleImageService.ResolveUploadsRoot`, which `Program.cs` also uses to serve that folder at
+    `/ImageUploads` (`nosniff` + 1-year immutable cache). The URL never changes between environments.
   - `DELETE /api/Portfolio/DeleteImage?imageUrl=` — `[Authorize]`. Deletes one of the caller's OWN
     images: folder derived from the **JWT username** (not the request) and only `Path.GetFileName` of
     the input is used (kills IDOR + path traversal). Idempotent (missing file → still 204).

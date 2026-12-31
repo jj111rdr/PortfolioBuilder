@@ -1,3 +1,9 @@
+/* First section after the hero: the hero already ends with some space,
+   so the usual 90px on top made a big empty band. */
+.section.about-section {
+  padding-top: 24px;
+}
+
 .about__text {
   max-width: 760px;
   color: var(--text-muted);

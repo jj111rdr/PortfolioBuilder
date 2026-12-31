@@ -5,6 +5,9 @@
 //                                      (any "TODO" placeholder is hidden).
 //   <SocialLinks links={[...]} />    — any list of { key, href }, e.g. a generated
 //                                      portfolio's links from utils/contactLinks.js.
+//
+// onEmailClick (optional): when given, the email icon becomes a BUTTON that
+// calls onEmailClick(address) — e.g. to copy it — instead of a mailto: link.
 import {
   FaLinkedinIn,
   FaGithub,
@@ -52,7 +55,7 @@ function ownProfileLinks() {
     .map(([key, url]) => ({ key, href: url }));
 }
 
-export default function SocialLinks({ links, className = "" }) {
+export default function SocialLinks({ links, className = "", onEmailClick }) {
   // `??` means "use the right side only if the left is null/undefined".
   const items = links ?? ownProfileLinks();
   if (items.length === 0) return null;
@@ -64,15 +67,33 @@ export default function SocialLinks({ links, className = "" }) {
         const Icon = ICONS[key];
         // Web links open in a new tab; mailto:/tel: should NOT (they open an app).
         const isWebLink = href.startsWith("http");
+        const label = LABELS[key] ?? key;
+        const icon = Icon ? <Icon aria-hidden="true" /> : key;
+
+        if (key === "email" && onEmailClick) {
+          return (
+            <li key={key}>
+              <button
+                type="button"
+                onClick={() => onEmailClick(href.replace(/^mailto:/, ""))}
+                aria-label="Copy email address"
+                title="Copy email address"
+              >
+                {icon}
+              </button>
+            </li>
+          );
+        }
+
         return (
           <li key={key}>
             <a
               href={href}
               {...(isWebLink && { target: "_blank", rel: "noopener noreferrer" })}
-              aria-label={LABELS[key] ?? key}
-              title={LABELS[key] ?? key}
+              aria-label={label}
+              title={label}
             >
-              {Icon ? <Icon aria-hidden="true" /> : key}
+              {icon}
             </a>
           </li>
         );

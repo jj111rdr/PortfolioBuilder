@@ -30,7 +30,7 @@ public class PortfolioService(
 
         var fullName = $"{user.FirstName} {user.LastName}";
 
-        // Base URL from config, e.g. https://junaidjavedjj.com/PortfolioBuilder/
+        // Base URL from config, e.g. https://junaidjavedjj.duckdns.org/PortfolioBuilder/
         var baseUrl = configuration["PortfolioBuilder:BaseUrl"]?.TrimEnd('/') ?? string.Empty;
         var portfolioLink = $"{baseUrl}/{username}";
 

@@ -44,6 +44,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   text-align: left;
+  color: inherit;   /* the email card is a <button>: drop the button look */
+  font: inherit;
+  cursor: pointer;
   transition: transform var(--transition), border-color var(--transition);
 }
 
@@ -77,4 +80,9 @@
 .contact__socials {
   justify-content: center;
   margin-top: 48px;
+}
+
+.contact__channel-hint {
+  color: var(--text-faint);
+  opacity: 0.8;
 }
