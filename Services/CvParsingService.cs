@@ -51,7 +51,7 @@ public class CvParsingService : ICvParsingService
     public CvParsingService(IConfiguration config)
     {
         var apiKey = config["Groq:ApiKey"]
-            ?? throw new InvalidOperationException("Groq:ApiKey is not configured (set it in user-secrets).");
+            ?? throw new InvalidOperationException("Groq:ApiKey is not configured (dev: appsettings.Development.json; production: the Groq__ApiKey environment variable).");
         var baseUrl = config["Groq:BaseUrl"] ?? "https://api.groq.com/openai/v1";
         var model = config["Groq:Model"] ?? "openai/gpt-oss-20b";
 
